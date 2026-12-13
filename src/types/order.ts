@@ -80,3 +80,40 @@ export interface PendingConfirmation {
   details: string[];
   onConfirm: () => Promise<void>;
 }
+
+export type PaymentStatus = 'BELUM_LUNAS' | 'LUNAS';
+
+export type MenuPriceMap = Record<string, number>;
+
+export interface PaymentSettings {
+  storeName: string;
+  storeTagline: string;
+  storeWhatsapp: string;
+  bankInfo: string;
+}
+
+export interface InvoiceItemPayload {
+  name: string;
+  qty: number;
+  unitPrice: number;
+}
+
+export interface InvoicePayload {
+  v: 1;
+  id: number;
+  tanggal: string;
+  customer: string;
+  nomor_whatsapp: string;
+  alamat: string;
+  delivery: string;
+  notes: string;
+  items: InvoiceItemPayload[];
+  deliveryFee: number;
+  showPrices: boolean;
+  paymentStatus: PaymentStatus;
+  storeName: string;
+  storeTagline: string;
+  storeWhatsapp: string;
+  bankInfo: string;
+}
+

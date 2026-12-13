@@ -13,18 +13,22 @@ import {
   Menu,
   MessageCircle,
   Plus,
+  ReceiptText,
   RefreshCw,
   RotateCcw,
   Search,
   Settings2,
   Table2,
   Trash2,
+  Wallet,
   X,
 } from 'lucide-react';
 import {
   GroupedOrder,
+  MenuPriceMap,
   OrderDraft,
   OrderRow,
+  PaymentSettings,
   PendingConfirmation,
   SheetConnection,
 } from './types/order';
@@ -48,13 +52,22 @@ import {
   buildCustomerDirectory,
   buildMenuCatalog,
   buildRowsFromDraft,
-  formatReceiptText,
   formatRupiah,
   formatWhatsAppUrl,
   getTodayIso,
   parseCsv,
   parseSheetValues,
 } from './utils/orderUtils';
+import {
+  buildInvoiceCaption,
+  buildInvoicePayloadFromOrder,
+  buildInvoiceShareUrl,
+  decodeInvoicePayload,
+  loadMenuPrices,
+  loadPaymentSettings,
+  saveMenuPrices,
+  savePaymentSettings,
+} from './utils/invoiceUtils';
 import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { ConfirmActionModal } from './components/ConfirmActionModal';
 import { OrderFormModal } from './components/OrderFormModal';
@@ -62,6 +75,9 @@ import { SheetSetupModal } from './components/SheetSetupModal';
 import { DailyRecapView } from './components/DailyRecapView';
 import { RawSheetTableView } from './components/RawSheetTableView';
 import { GitHubPagesGuideView } from './components/GitHubPagesGuideView';
+import { InvoiceModal } from './components/InvoiceModal';
+import { PriceSettingsModal } from './components/PriceSettingsModal';
+import { PublicInvoiceView } from './components/PublicInvoiceView';
 
 type ActiveTab = 'orders' | 'recap' | 'sheet' | 'deploy';
 type OrderFilter = 'active' | 'delivery' | 'pickup' | 'deleted';
@@ -121,6 +137,19 @@ export default function App() {
   const [pendingConfirm, setPendingConfirm] =
     useState<PendingConfirmation | null>(null);
   const [copiedOrderId, setCopiedOrderId] = useState<number | null>(null);
+
+  // Invoice & Pricing state
+  const [menuPrices, setMenuPrices] = useState<MenuPriceMap>(() =>
+    loadMenuPrices()
+  );
+  const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>(() =>
+    loadPaymentSettings()
+  );
+  const [invoiceOrder, setInvoiceOrder] = useState<GroupedOrder | null>(null);
+  const [priceSettingsOpen, setPriceSettingsOpen] = useState(false);
+  const [publicInvoiceParam, setPublicInvoiceParam] = useState<string | null>(
+    () => new URLSearchParams(window.location.search).get('invoice')
+  );
 
   const rawSampleRowsRef = useRef<string[][]>([]);
 
@@ -546,10 +575,35 @@ export default function App() {
     });
   };
 
-  const handleCopyReceipt = async (order: GroupedOrder) => {
-    await navigator.clipboard.writeText(formatReceiptText(order));
+  const handleCopyCaptionWithLink = async (order: GroupedOrder) => {
+    const payload = buildInvoicePayloadFromOrder(
+      order,
+      menuPrices,
+      paymentSettings
+    );
+    const url = buildInvoiceShareUrl(payload);
+    const caption = buildInvoiceCaption(payload, url);
+    await navigator.clipboard.writeText(caption);
     setCopiedOrderId(order.id);
-    setTimeout(() => setCopiedOrderId(null), 1800);
+    setTimeout(() => setCopiedOrderId(null), 2000);
+  };
+
+  const handleUpdateDefaultPrice = (itemName: string, price: number) => {
+    setMenuPrices((prev) => {
+      const next = { ...prev, [itemName.toUpperCase()]: price };
+      saveMenuPrices(next);
+      return next;
+    });
+  };
+
+  const handleSavePriceSettings = (
+    prices: MenuPriceMap,
+    settings: PaymentSettings
+  ) => {
+    setMenuPrices(prices);
+    setPaymentSettings(settings);
+    saveMenuPrices(prices);
+    savePaymentSettings(settings);
   };
 
   const tabTitles: Record<ActiveTab, string> = {
@@ -561,8 +615,24 @@ export default function App() {
 
   const todayIso = getTodayIso();
 
+  if (publicInvoiceParam !== null) {
+    const decoded = decodeInvoicePayload(publicInvoiceParam);
+    return (
+      <PublicInvoiceView
+        payload={decoded}
+        onGoToDashboard={() => {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('invoice');
+          window.history.replaceState({}, '', url.toString());
+          setPublicInvoiceParam(null);
+        }}
+      />
+    );
+  }
+
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900">
+    <>
+      <div className="flex min-h-screen bg-slate-50 text-slate-900 print:hidden">
       {/* Mobile Sidebar Backdrop */}
       {mobileNavOpen && (
         <div
@@ -652,6 +722,19 @@ export default function App() {
             <Globe className="h-4 w-4 shrink-0" />
             GitHub Pages
           </button>
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPriceSettingsOpen(true);
+                setMobileNavOpen(false);
+              }}
+              className="flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 whitespace-nowrap"
+            >
+              <Wallet className="h-4 w-4 shrink-0" />
+              Harga &amp; Rekening
+            </button>
+          </div>
         </nav>
 
         {/* Google Sheets & Account Panel */}
@@ -840,9 +923,9 @@ export default function App() {
                 setEditingOrder(null);
                 setOrderModalOpen(true);
               }}
-              className="flex h-9 items-center gap-2 rounded-md bg-slate-900 px-4 text-xs font-medium text-white transition-colors hover:bg-slate-800 whitespace-nowrap shrink-0"
+              className="flex h-10 items-center gap-2 rounded-md bg-emerald-700 px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 whitespace-nowrap shrink-0"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 stroke-[2.5]" />
               Catat Order
             </button>
           </div>
@@ -1013,9 +1096,9 @@ export default function App() {
                       setEditingOrder(null);
                       setOrderModalOpen(true);
                     }}
-                    className="mt-4 inline-flex h-9 items-center gap-2 rounded-md bg-slate-900 px-4 text-xs font-medium text-white hover:bg-slate-800"
+                    className="mt-4 inline-flex h-10 items-center gap-2 rounded-md bg-emerald-700 px-5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800"
                   >
-                    <Plus className="h-4 w-4" />
+                    <Plus className="h-4 w-4 stroke-[2.5]" />
                     Catat Order Pertama
                   </button>
                 </div>
@@ -1128,22 +1211,31 @@ export default function App() {
                           </div>
 
                           {/* Row Actions */}
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                             <button
                               type="button"
-                              onClick={() => handleCopyReceipt(order)}
-                              title="Salin ringkasan order untuk WhatsApp"
-                              className="flex h-9 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                              onClick={() => setInvoiceOrder(order)}
+                              className="flex h-9 items-center gap-1.5 rounded-md bg-slate-900 px-3 text-xs font-medium text-white hover:bg-slate-800 whitespace-nowrap"
+                            >
+                              <ReceiptText className="h-3.5 w-3.5" />
+                              Lihat Invoice
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleCopyCaptionWithLink(order)}
+                              title="Salin caption WhatsApp beserta link invoice"
+                              className="flex h-9 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap"
                             >
                               {copiedOrderId === order.id ? (
                                 <>
                                   <Check className="h-3.5 w-3.5 text-emerald-600" />
-                                  Disalin
+                                  Caption Disalin
                                 </>
                               ) : (
                                 <>
                                   <Copy className="h-3.5 w-3.5" />
-                                  Salin
+                                  Salin Caption
                                 </>
                               )}
                             </button>
@@ -1199,6 +1291,7 @@ export default function App() {
 
           {activeTab === 'deploy' && <GitHubPagesGuideView />}
         </main>
+        </div>
       </div>
 
       {/* Modals */}
@@ -1228,10 +1321,30 @@ export default function App() {
         onClose={() => setSheetSetupOpen(false)}
       />
 
+      <InvoiceModal
+        key={invoiceOrder ? `invoice-${invoiceOrder.id}` : 'invoice-none'}
+        order={invoiceOrder}
+        menuPrices={menuPrices}
+        paymentSettings={paymentSettings}
+        onUpdateDefaultPrice={handleUpdateDefaultPrice}
+        onOpenPriceSettings={() => setPriceSettingsOpen(true)}
+        onClose={() => setInvoiceOrder(null)}
+      />
+
+      <PriceSettingsModal
+        key={`price-settings-${priceSettingsOpen}`}
+        isOpen={priceSettingsOpen}
+        menuPrices={menuPrices}
+        paymentSettings={paymentSettings}
+        knownMenuNames={menuCatalog.map((m) => m.name)}
+        onSave={handleSavePriceSettings}
+        onClose={() => setPriceSettingsOpen(false)}
+      />
+
       <ConfirmActionModal
         confirmation={pendingConfirm}
         onClose={() => setPendingConfirm(null)}
       />
-    </div>
+    </>
   );
 }
