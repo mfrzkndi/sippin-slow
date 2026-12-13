@@ -25,9 +25,7 @@ jobs:
       - run: npm install --legacy-peer-deps
       - run: npm run build
         env:
-          sippinslow_order: \${{ secrets.sippinslow_order }}
           SIPPINSLOW_ORDER: \${{ secrets.SIPPINSLOW_ORDER }}
-          VITE_DEFAULT_SPREADSHEET_ID: \${{ vars.VITE_DEFAULT_SPREADSHEET_ID }}
       - run: rm -rf ./dist/assets/aistudio
       - uses: actions/upload-pages-artifact@v3
         with:
