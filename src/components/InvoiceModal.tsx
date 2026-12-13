@@ -28,6 +28,7 @@ interface InvoiceModalProps {
   order: GroupedOrder | null;
   menuPrices: MenuPriceMap;
   paymentSettings: PaymentSettings;
+  hasStaticQris?: boolean;
   onUpdateDefaultPrice: (itemName: string, price: number) => void;
   onOpenPriceSettings: () => void;
   onClose: () => void;
@@ -37,6 +38,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   order,
   menuPrices,
   paymentSettings,
+  hasStaticQris = false,
   onUpdateDefaultPrice,
   onOpenPriceSettings,
   onClose,
@@ -44,7 +46,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const [paymentStatus, setPaymentStatus] =
     useState<PaymentStatus>('BELUM_LUNAS');
   const [showPrices, setShowPrices] = useState(true);
-  const [includeQrisInLink, setIncludeQrisInLink] = useState(true);
+  const [includeQrisInLink, setIncludeQrisInLink] = useState(!hasStaticQris);
   const [overridePrices, setOverridePrices] = useState<Record<string, number>>(
     {}
   );
@@ -57,12 +59,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       showPrices,
       paymentStatus,
       overrideItemPrices: overridePrices,
-      includeQris: includeQrisInLink,
+      includeQris: !hasStaticQris && includeQrisInLink,
     });
   }, [
     order,
     menuPrices,
     paymentSettings,
+    hasStaticQris,
     showPrices,
     paymentStatus,
     overridePrices,
@@ -220,22 +223,29 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     </button>
                   </div>
 
-                  {paymentSettings.qrisPayload && (
-                    <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={includeQrisInLink}
-                        onChange={(e) => {
-                          setIncludeQrisInLink(e.target.checked);
-                          setCustomCaption(null);
-                        }}
-                        className="h-4 w-4 rounded border-slate-300 text-slate-900"
-                      />
-                      <span>
-                        Sematkan QRIS di link (nonaktifkan untuk link lebih
-                        pendek)
-                      </span>
-                    </label>
+                  {hasStaticQris ? (
+                    <div className="text-[11px] font-medium text-emerald-700">
+                      QRIS otomatis dimuat dari aset GitHub — link invoice tetap
+                      pendek.
+                    </div>
+                  ) : (
+                    paymentSettings.qrisPayload && (
+                      <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={includeQrisInLink}
+                          onChange={(e) => {
+                            setIncludeQrisInLink(e.target.checked);
+                            setCustomCaption(null);
+                          }}
+                          className="h-4 w-4 rounded border-slate-300 text-slate-900"
+                        />
+                        <span>
+                          Sematkan QRIS di link (nonaktifkan untuk link lebih
+                          pendek)
+                        </span>
+                      </label>
+                    )
                   )}
                 </div>
 

@@ -176,3 +176,36 @@ export async function generateQrisImageDataUrl(payload: string): Promise<string>
     },
   });
 }
+
+export const STATIC_QRIS_CANDIDATES = [
+  './qris.png',
+  './qris.jpg',
+  './qris.jpeg',
+  './qris.webp',
+];
+
+let staticQrisPromise: Promise<string | null> | null = null;
+
+function canLoadImage(src: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img.naturalWidth > 0);
+    img.onerror = () => resolve(false);
+    img.src = src;
+  });
+}
+
+export function probeStaticQrisUrl(forceRefresh = false): Promise<string | null> {
+  if (staticQrisPromise && !forceRefresh) {
+    return staticQrisPromise;
+  }
+  staticQrisPromise = (async () => {
+    for (const candidate of STATIC_QRIS_CANDIDATES) {
+      const ok = await canLoadImage(candidate);
+      if (ok) return candidate;
+    }
+    return null;
+  })();
+  return staticQrisPromise;
+}
+

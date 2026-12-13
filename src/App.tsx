@@ -79,6 +79,7 @@ import {
   saveMenuPrices,
   savePaymentSettings,
 } from './utils/invoiceUtils';
+import { probeStaticQrisUrl } from './utils/qrisUtils';
 import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { ConfirmActionModal } from './components/ConfirmActionModal';
 import { OrderFormModal } from './components/OrderFormModal';
@@ -217,12 +218,23 @@ export default function App() {
   );
   const [invoiceOrder, setInvoiceOrder] = useState<GroupedOrder | null>(null);
   const [priceSettingsOpen, setPriceSettingsOpen] = useState(false);
+  const [hasStaticQris, setHasStaticQris] = useState(false);
   const [publicInvoiceParam, setPublicInvoiceParam] = useState<string | null>(
     () => {
       const params = new URLSearchParams(window.location.search);
       return params.get('i') ?? params.get('invoice');
     }
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    probeStaticQrisUrl().then((url) => {
+      if (!cancelled) setHasStaticQris(Boolean(url));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Auth listener with admin allowlist enforcement and tab refresh session retention
   useEffect(() => {
@@ -792,7 +804,8 @@ export default function App() {
     const payload = buildInvoicePayloadFromOrder(
       order,
       effectiveMenuPrices,
-      paymentSettings
+      paymentSettings,
+      { includeQris: !hasStaticQris }
     );
     const url = buildInvoiceShareUrl(payload);
     const caption = buildInvoiceCaption(payload, url);
@@ -1820,10 +1833,15 @@ export default function App() {
       />
 
       <InvoiceModal
-        key={invoiceOrder ? `invoice-${invoiceOrder.id}` : 'invoice-none'}
+        key={
+          invoiceOrder
+            ? `invoice-${invoiceOrder.id}-${hasStaticQris}`
+            : 'invoice-none'
+        }
         order={invoiceOrder}
         menuPrices={effectiveMenuPrices}
         paymentSettings={paymentSettings}
+        hasStaticQris={hasStaticQris}
         onUpdateDefaultPrice={handleUpdateDefaultPrice}
         onOpenPriceSettings={() => setPriceSettingsOpen(true)}
         onClose={() => setInvoiceOrder(null)}

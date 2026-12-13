@@ -9,6 +9,7 @@ import { formatRupiah } from '../utils/orderUtils';
 import {
   generateQrisImageDataUrl,
   parseEmvQrisInfo,
+  probeStaticQrisUrl,
 } from '../utils/qrisUtils';
 
 interface InvoiceDocumentProps {
@@ -25,6 +26,17 @@ export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
   const isPaid = payload.paymentStatus === 'LUNAS';
   const totalQty = payload.items.reduce((acc, i) => acc + i.qty, 0);
   const [generatedQrisUrl, setGeneratedQrisUrl] = useState<string>('');
+  const [staticQrisUrl, setStaticQrisUrl] = useState<string>('');
+
+  useEffect(() => {
+    let cancelled = false;
+    probeStaticQrisUrl().then((url) => {
+      if (!cancelled) setStaticQrisUrl(url ?? '');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,7 +56,7 @@ export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
     };
   }, [qrisImageDataUrl, payload.qrisPayload]);
 
-  const activeQrisSrc = qrisImageDataUrl || generatedQrisUrl;
+  const activeQrisSrc = qrisImageDataUrl || generatedQrisUrl || staticQrisUrl;
   const qrisMeta = payload.qrisPayload
     ? parseEmvQrisInfo(payload.qrisPayload)
     : null;

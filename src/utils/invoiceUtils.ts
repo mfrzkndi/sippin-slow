@@ -569,6 +569,7 @@ export function decodeInvoicePayload(encoded: string): InvoicePayload | null {
 export function buildInvoiceShareUrl(payload: InvoicePayload): string {
   const token = encodeInvoicePayload(payload);
   const url = new URL(window.location.href);
+  url.pathname = url.pathname.replace(/index\.html$/, '');
   url.search = '';
   url.hash = '';
   url.searchParams.set('i', token);

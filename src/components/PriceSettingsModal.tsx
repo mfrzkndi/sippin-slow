@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  Download,
   Edit3,
   Plus,
   Power,
@@ -22,6 +23,7 @@ import {
 import { DEFAULT_MENU_ITEMS, formatRupiah } from '../utils/orderUtils';
 import {
   parseEmvQrisInfo,
+  probeStaticQrisUrl,
   processUploadedQrisImage,
 } from '../utils/qrisUtils';
 
@@ -106,6 +108,18 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
   const [editError, setEditError] = useState<string | null>(null);
   const [isProcessingQris, setIsProcessingQris] = useState(false);
   const [qrisUploadError, setQrisUploadError] = useState<string | null>(null);
+  const [staticQrisUrl, setStaticQrisUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    probeStaticQrisUrl().then((url) => {
+      if (!cancelled) setStaticQrisUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   const sheetItems = useMemo(
     () => priceSheetData?.items ?? [],
@@ -936,6 +950,39 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                   </div>
                 </div>
 
+                {staticQrisUrl ? (
+                  <div className="flex flex-wrap items-start gap-4 rounded-md border border-emerald-200 bg-emerald-50/70 p-3">
+                    <img
+                      src={staticQrisUrl}
+                      alt="QRIS Aset GitHub"
+                      className="h-28 w-auto rounded border border-emerald-200 bg-white object-contain p-1"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1 text-xs">
+                      <div className="font-semibold text-emerald-800">
+                        Aset GitHub aktif: {staticQrisUrl.replace('./', 'public/')}
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-emerald-900/80">
+                        Foto QRIS otomatis tampil di invoice pelanggan dan tidak
+                        perlu disematkan ke URL sehingga link invoice jauh lebih
+                        pendek.
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-md border border-slate-200 bg-white px-3 py-2 text-[11px] leading-relaxed text-slate-600">
+                    Agar link invoice lebih pendek, simpan foto QRIS Anda di
+                    repository GitHub pada folder{' '}
+                    <span className="font-mono font-semibold text-slate-800">
+                      public/qris.png
+                    </span>{' '}
+                    atau{' '}
+                    <span className="font-mono font-semibold text-slate-800">
+                      public/qris.jpg
+                    </span>{' '}
+                    lalu push.
+                  </div>
+                )}
+
                 {qrisUploadError && (
                   <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
                     {qrisUploadError}
@@ -949,11 +996,11 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                       alt="Pratinjau QRIS Toko"
                       className="h-36 w-auto rounded border border-slate-200 bg-white object-contain p-1"
                     />
-                    <div className="min-w-0 flex-1 space-y-1.5 text-xs">
+                    <div className="min-w-0 flex-1 space-y-2 text-xs">
                       {settingsDraft.qrisPayload ? (
                         <>
                           <div className="font-semibold text-emerald-700">
-                            Kode QRIS terbaca otomatis
+                            Foto QRIS lokal tersimpan
                             {(() => {
                               const info = parseEmvQrisInfo(
                                 settingsDraft.qrisPayload
@@ -964,9 +1011,9 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                             })()}
                           </div>
                           <p className="text-[11px] leading-relaxed text-slate-600">
-                            Foto QRIS tampil pada pratinjau/cetak PDF, dan kode
-                            QRIS ikut tertanam di tautan invoice pelanggan agar
-                            pembeli dapat langsung scan atau simpan QRIS.
+                            {staticQrisUrl
+                              ? 'Aset GitHub sudah aktif; foto lokal ini hanya dipakai untuk pratinjau di perangkat ini.'
+                              : 'Simpan foto ini ke folder public/qris.jpg di GitHub agar link invoice bisa otomatis lebih pendek.'}
                           </p>
                         </>
                       ) : (
@@ -975,13 +1022,22 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                             Foto QRIS tersimpan (mode gambar lokal)
                           </div>
                           <p className="text-[11px] leading-relaxed text-slate-600">
-                            Foto tampil di pratinjau &amp; cetak/PDF invoice.
-                            Kode QR belum terbaca otomatis untuk disematkan ke
-                            tautan pendek WhatsApp; jika ingin tampil di link
-                            pelanggan, unggah screenshot QRIS yang lebih jelas.
+                            {staticQrisUrl
+                              ? 'Aset GitHub sudah aktif untuk pelanggan.'
+                              : 'Unduh file di bawah lalu simpan sebagai public/qris.jpg di GitHub agar tampil juga di halaman invoice pelanggan.'}
                           </p>
                         </>
                       )}
+                      <div>
+                        <a
+                          href={settingsDraft.qrisImageDataUrl}
+                          download="qris.jpg"
+                          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-[11px] font-medium text-slate-800 hover:bg-slate-100"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          Download qris.jpg untuk GitHub
+                        </a>
+                      </div>
                     </div>
                   </div>
                 )}
