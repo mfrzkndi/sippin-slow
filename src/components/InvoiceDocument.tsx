@@ -279,7 +279,12 @@ export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
                       {payload.bankInfo.trim()}
                     </p>
                   )}
-                  {activeQrisSrc}
+                  {activeQrisSrc && (
+                    <p className="mt-2 text-[11px] text-slate-500">
+                      Atau scan kode QRIS di samping menggunakan aplikasi
+                      m-Banking maupun e-Wallet apa saja.
+                    </p>
+                  )}
                 </div>
 
                 {activeQrisSrc && (
@@ -313,7 +318,8 @@ export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
 
       {/* Footer */}
       <div className="mt-6 border-t border-slate-100 pt-4 text-center text-[11px] text-slate-400">
-        Terima kasih telah memesan di {payload.storeName}
+        Terima kasih telah memesan di {payload.storeName} · Dokumen ini dibuat
+        otomatis dari catatan order resmi.
       </div>
     </div>
   );
