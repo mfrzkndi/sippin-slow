@@ -14,6 +14,11 @@ export const PublicInvoiceView: React.FC<PublicInvoiceViewProps> = ({
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
         <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 text-center">
+          <img
+            src="./logo.svg"
+            alt="SippinSlow"
+            className="mx-auto mb-4 h-10 w-auto object-contain"
+          />
           <h1 className="font-display text-lg font-semibold text-slate-900">
             Link Invoice Tidak Valid
           </h1>

@@ -24,11 +24,18 @@ export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-6 border-b border-slate-200 pb-6">
         <div>
-          <div className="font-display text-2xl font-bold tracking-tight text-slate-900">
-            {payload.storeName}
-          </div>
+          <img
+            src="./logo.svg"
+            alt={payload.storeName}
+            className="h-11 w-auto object-contain sm:h-12"
+          />
+          {payload.storeName.trim().toLowerCase() !== 'sippinslow' && (
+            <div className="mt-1.5 font-display text-base font-bold tracking-tight text-slate-900">
+              {payload.storeName}
+            </div>
+          )}
           {payload.storeTagline && (
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-1.5 text-xs text-slate-500">
               {payload.storeTagline}
             </p>
           )}

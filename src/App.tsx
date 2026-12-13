@@ -9,7 +9,6 @@ import {
   ExternalLink,
   FileSpreadsheet,
   Globe,
-  Lock,
   LogOut,
   Menu,
   MessageCircle,
@@ -603,24 +602,16 @@ export default function App() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4 text-slate-900">
         <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-slate-900 text-white">
-              <Lock className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="font-display text-lg font-bold text-slate-900">
-                SippinSlow · Akses Admin
-              </h1>
-              <p className="text-xs text-slate-500">
-                Halaman pencatatan order terhubung Google Sheets
-              </p>
-            </div>
+          <div className="text-center">
+            <img
+              src="./logo.svg"
+              alt="SippinSlow"
+              className="mx-auto h-14 w-auto object-contain"
+            />
+            <h1 className="mt-4 font-display text-lg font-semibold text-slate-900">
+              Welcome, Minsip!
+            </h1>
           </div>
-
-          <p className="mt-5 text-xs leading-relaxed text-slate-600">
-            Halaman ini hanya dapat diakses oleh admin terdaftar dengan akun
-            Google yang memiliki hak akses ke spreadsheet pesanan SippinSlow.
-          </p>
 
           <div className="mt-6">
             <GoogleSignInButton
@@ -662,9 +653,11 @@ export default function App() {
         }`}
       >
         <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5">
-          <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
-            SippinSlow
-          </span>
+          <img
+            src="./logo.svg"
+            alt="SippinSlow"
+            className="h-9 w-auto object-contain"
+          />
           <button
             type="button"
             onClick={() => setMobileNavOpen(false)}
