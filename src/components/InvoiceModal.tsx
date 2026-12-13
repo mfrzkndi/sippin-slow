@@ -140,7 +140,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 print:block">
             {/* Left: Invoice Paper Preview */}
             <div className="lg:col-span-7 print:w-full">
-              <InvoiceDocument payload={payload} />
+              <InvoiceDocument
+                payload={payload}
+                qrisImageDataUrl={paymentSettings.qrisImageDataUrl}
+              />
             </div>
 
             {/* Right: Controls & Caption Share (hidden on print) */}

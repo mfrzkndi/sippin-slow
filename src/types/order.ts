@@ -90,6 +90,8 @@ export interface PaymentSettings {
   storeTagline: string;
   storeWhatsapp: string;
   bankInfo: string;
+  qrisImageDataUrl?: string;
+  qrisPayload?: string;
 }
 
 export interface InvoiceItemPayload {
@@ -115,6 +117,7 @@ export interface InvoicePayload {
   storeTagline: string;
   storeWhatsapp: string;
   bankInfo: string;
+  qrisPayload?: string;
 }
 
 export type PriceStatusFormat = 'binary' | 'boolean' | 'label';

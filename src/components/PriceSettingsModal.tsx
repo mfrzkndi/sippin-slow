@@ -4,9 +4,11 @@ import {
   Edit3,
   Plus,
   Power,
+  QrCode,
   Search,
   Table2,
   Trash2,
+  Upload,
   Wallet,
   X,
 } from 'lucide-react';
@@ -18,6 +20,10 @@ import {
   PriceSheetItem,
 } from '../types/order';
 import { DEFAULT_MENU_ITEMS, formatRupiah } from '../utils/orderUtils';
+import {
+  parseEmvQrisInfo,
+  processUploadedQrisImage,
+} from '../utils/qrisUtils';
 
 type ModalTab = 'prices' | 'store';
 type StatusFilter = 'all' | 'active' | 'inactive';
@@ -98,6 +104,8 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
   const [editHpp, setEditHpp] = useState<string>('0');
   const [editActive, setEditActive] = useState(true);
   const [editError, setEditError] = useState<string | null>(null);
+  const [isProcessingQris, setIsProcessingQris] = useState(false);
+  const [qrisUploadError, setQrisUploadError] = useState<string | null>(null);
 
   const sheetItems = useMemo(
     () => priceSheetData?.items ?? [],
@@ -137,6 +145,33 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
     e.preventDefault();
     onSaveLocalSettings(pricesDraft, settingsDraft);
     onClose();
+  };
+
+  const handleUploadQrisFile = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setIsProcessingQris(true);
+    setQrisUploadError(null);
+    try {
+      const processed = await processUploadedQrisImage(file);
+      setSettingsDraft((prev) => ({
+        ...prev,
+        qrisImageDataUrl: processed.dataUrl,
+        qrisPayload: processed.qrisPayload ?? '',
+      }));
+    } catch (err) {
+      setQrisUploadError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memproses foto QRIS. Gunakan format PNG/JPG.'
+      );
+    } finally {
+      setIsProcessingQris(false);
+    }
   };
 
   const handleSubmitAdd = (e: React.FormEvent) => {
@@ -835,8 +870,8 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                   htmlFor="store-bank"
                   className="mb-1 block text-xs font-medium text-slate-700"
                 >
-                  Info Transfer Bank / E-Wallet / QRIS (tampil di invoice &amp;
-                  caption saat Belum Lunas)
+                  Info Transfer Bank / E-Wallet (tampil di invoice &amp; caption
+                  saat Belum Lunas)
                 </label>
                 <textarea
                   id="store-bank"
@@ -851,6 +886,105 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                   placeholder="Transfer Bank Jago 103951912025 a.n. Rizka Ayu Prastiwi"
                   className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                 />
+              </div>
+
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                      <QrCode className="h-3.5 w-3.5" />
+                      Foto QRIS Pembayaran
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Tampil otomatis di invoice sebagai metode pembayaran saat
+                      status Belum Lunas.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-800 hover:bg-slate-100">
+                      <Upload className="h-3.5 w-3.5" />
+                      {isProcessingQris
+                        ? 'Memproses...'
+                        : settingsDraft.qrisImageDataUrl
+                          ? 'Ganti Foto QRIS'
+                          : 'Upload Foto QRIS'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleUploadQrisFile}
+                        disabled={isProcessingQris}
+                        className="sr-only"
+                      />
+                    </label>
+                    {settingsDraft.qrisImageDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSettingsDraft((s) => ({
+                            ...s,
+                            qrisImageDataUrl: '',
+                            qrisPayload: '',
+                          }))
+                        }
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 text-xs font-medium text-red-600 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Hapus
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {qrisUploadError && (
+                  <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                    {qrisUploadError}
+                  </div>
+                )}
+
+                {settingsDraft.qrisImageDataUrl && (
+                  <div className="flex flex-wrap items-start gap-4 border-t border-slate-200 pt-3">
+                    <img
+                      src={settingsDraft.qrisImageDataUrl}
+                      alt="Pratinjau QRIS Toko"
+                      className="h-36 w-auto rounded border border-slate-200 bg-white object-contain p-1"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1.5 text-xs">
+                      {settingsDraft.qrisPayload ? (
+                        <>
+                          <div className="font-semibold text-emerald-700">
+                            Kode QRIS terbaca otomatis
+                            {(() => {
+                              const info = parseEmvQrisInfo(
+                                settingsDraft.qrisPayload
+                              );
+                              return info.merchantName
+                                ? ` · ${info.merchantName}`
+                                : '';
+                            })()}
+                          </div>
+                          <p className="text-[11px] leading-relaxed text-slate-600">
+                            Foto QRIS tampil pada pratinjau/cetak PDF, dan kode
+                            QRIS ikut tertanam di tautan invoice pelanggan agar
+                            pembeli dapat langsung scan atau simpan QRIS.
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <div className="font-semibold text-amber-800">
+                            Foto QRIS tersimpan (mode gambar lokal)
+                          </div>
+                          <p className="text-[11px] leading-relaxed text-slate-600">
+                            Foto tampil di pratinjau &amp; cetak/PDF invoice.
+                            Kode QR belum terbaca otomatis untuk disematkan ke
+                            tautan pendek WhatsApp; jika ingin tampil di link
+                            pelanggan, unggah screenshot QRIS yang lebih jelas.
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 

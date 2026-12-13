@@ -52,6 +52,8 @@ export const DEFAULT_PAYMENT_SETTINGS: PaymentSettings = {
   storeTagline: 'Crafted Cold Brew & Milk Tea',
   storeWhatsapp: '',
   bankInfo: 'Transfer Bank Jago 103951912025 a.n. Rizka Ayu Prastiwi',
+  qrisImageDataUrl: '',
+  qrisPayload: '',
 };
 
 export function loadMenuPrices(): MenuPriceMap {
@@ -141,6 +143,7 @@ export function buildInvoicePayloadFromOrder(
       paymentSettings.storeTagline || 'Crafted Cold Brew & Milk Tea',
     storeWhatsapp: paymentSettings.storeWhatsapp || '',
     bankInfo: paymentSettings.bankInfo || '',
+    qrisPayload: paymentSettings.qrisPayload || undefined,
   };
 }
 
@@ -235,11 +238,14 @@ export function encodeInvoicePayload(payload: InvoicePayload): string {
       ? payload.bankInfo
       : '';
 
+  const qrisPayload = payload.qrisPayload?.trim() || '';
+
   if (
     customStoreName ||
     customTagline ||
     payload.storeWhatsapp ||
-    customBankInfo
+    customBankInfo ||
+    qrisPayload
   ) {
     tuple.push(
       customStoreName,
@@ -247,6 +253,9 @@ export function encodeInvoicePayload(payload: InvoicePayload): string {
       payload.storeWhatsapp,
       customBankInfo
     );
+    if (qrisPayload) {
+      tuple.push(qrisPayload);
+    }
   }
 
   const json = JSON.stringify(tuple);
@@ -314,6 +323,8 @@ export function decodeInvoicePayload(encoded: string): InvoicePayload | null {
         tuple.length > 13
           ? String(tuple[13] ?? '') || DEFAULT_PAYMENT_SETTINGS.bankInfo
           : DEFAULT_PAYMENT_SETTINGS.bankInfo;
+      const qrisPayload =
+        tuple.length > 14 ? String(tuple[14] ?? '').trim() || undefined : undefined;
 
       if (items.length === 0) return null;
 
@@ -334,6 +345,7 @@ export function decodeInvoicePayload(encoded: string): InvoicePayload | null {
         storeTagline,
         storeWhatsapp,
         bankInfo,
+        qrisPayload,
       };
     }
 

@@ -1057,13 +1057,13 @@ export default function App() {
         />
       )}
 
-      {/* Left Sidebar (256px) */}
+      {/* Left Sidebar (256px, frozen on desktop scroll) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
           mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-5">
           <img
             src="./logo.svg"
             alt="SippinSlow"
@@ -1079,7 +1079,7 @@ export default function App() {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3">
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
           <button
             type="button"
             onClick={() => {
@@ -1777,7 +1777,13 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === 'recap' && <DailyRecapView orders={groupedOrders} />}
+          {activeTab === 'recap' && (
+            <DailyRecapView
+              orders={groupedOrders}
+              menuPrices={effectiveMenuPrices}
+              priceSheetData={priceSheetData}
+            />
+          )}
 
           {activeTab === 'sheet' && <RawSheetTableView rows={orderRows} />}
         </main>

@@ -1,23 +1,55 @@
-import React from 'react';
-import { CheckCircle2, Clock } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { CheckCircle2, Clock, Download } from 'lucide-react';
 import { InvoicePayload } from '../types/order';
 import {
   calculateInvoiceTotals,
   formatInvoiceNumber,
 } from '../utils/invoiceUtils';
 import { formatRupiah } from '../utils/orderUtils';
+import {
+  generateQrisImageDataUrl,
+  parseEmvQrisInfo,
+} from '../utils/qrisUtils';
 
 interface InvoiceDocumentProps {
   payload: InvoicePayload;
+  qrisImageDataUrl?: string;
 }
 
 export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
   payload,
+  qrisImageDataUrl,
 }) => {
   const invoiceNo = formatInvoiceNumber(payload.id);
   const totals = calculateInvoiceTotals(payload);
   const isPaid = payload.paymentStatus === 'LUNAS';
   const totalQty = payload.items.reduce((acc, i) => acc + i.qty, 0);
+  const [generatedQrisUrl, setGeneratedQrisUrl] = useState<string>('');
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!qrisImageDataUrl && payload.qrisPayload) {
+      generateQrisImageDataUrl(payload.qrisPayload)
+        .then((url) => {
+          if (!cancelled) setGeneratedQrisUrl(url);
+        })
+        .catch(() => {
+          if (!cancelled) setGeneratedQrisUrl('');
+        });
+    } else {
+      setGeneratedQrisUrl('');
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [qrisImageDataUrl, payload.qrisPayload]);
+
+  const activeQrisSrc = qrisImageDataUrl || generatedQrisUrl;
+  const qrisMeta = payload.qrisPayload
+    ? parseEmvQrisInfo(payload.qrisPayload)
+    : null;
+  const hasPaymentSection =
+    !isPaid && (Boolean(payload.bankInfo.trim()) || Boolean(activeQrisSrc));
 
   return (
     <div className="mx-auto w-full max-w-2xl rounded-lg border border-slate-200 bg-white p-6 text-slate-900 sm:p-10 print:border-0 print:p-0 print:shadow-none">
@@ -214,7 +246,7 @@ export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
       </div>
 
       {/* Notes & Payment Instructions */}
-      {(payload.notes && payload.notes !== '-') || payload.bankInfo.trim() ? (
+      {(payload.notes && payload.notes !== '-') || hasPaymentSection ? (
         <div className="space-y-3 border-t border-slate-200 pt-5">
           {payload.notes && payload.notes !== '-' && (
             <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
@@ -223,14 +255,50 @@ export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
             </div>
           )}
 
-          {payload.bankInfo.trim() && !isPaid && (
-            <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
-              <div className="font-semibold text-slate-800">
-                Informasi Pembayaran
+          {hasPaymentSection && (
+            <div className="rounded-md border border-slate-200 bg-slate-50 p-4 text-xs">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-slate-800">
+                    Informasi Pembayaran
+                  </div>
+                  {payload.bankInfo.trim() && (
+                    <p className="mt-1.5 whitespace-pre-line leading-relaxed text-slate-600">
+                      {payload.bankInfo.trim()}
+                    </p>
+                  )}
+                  {activeQrisSrc && (
+                    <p className="mt-2 text-[11px] text-slate-500">
+                      Atau scan kode QRIS di samping menggunakan aplikasi
+                      m-Banking maupun e-Wallet apa saja.
+                    </p>
+                  )}
+                </div>
+
+                {activeQrisSrc && (
+                  <div className="flex flex-col items-center rounded-md border border-slate-200 bg-white p-3 shrink-0 sm:w-44">
+                    <div className="text-[11px] font-semibold tracking-wide text-slate-800">
+                      QRIS
+                      {qrisMeta?.merchantName
+                        ? ` · ${qrisMeta.merchantName}`
+                        : ''}
+                    </div>
+                    <img
+                      src={activeQrisSrc}
+                      alt={`QRIS Pembayaran ${payload.storeName}`}
+                      className="mt-2 h-36 w-36 rounded object-contain bg-white"
+                    />
+                    <a
+                      href={activeQrisSrc}
+                      download={`QRIS-${payload.storeName.replace(/\s+/g, '-')}-${invoiceNo}.png`}
+                      className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 hover:text-slate-900 hover:underline print:hidden"
+                    >
+                      <Download className="h-3 w-3" />
+                      Simpan QRIS
+                    </a>
+                  </div>
+                )}
               </div>
-              <p className="mt-1 whitespace-pre-line leading-relaxed text-slate-600">
-                {payload.bankInfo.trim()}
-              </p>
             </div>
           )}
         </div>
