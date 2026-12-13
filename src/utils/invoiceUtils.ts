@@ -51,7 +51,7 @@ export const DEFAULT_PAYMENT_SETTINGS: PaymentSettings = {
   storeName: 'SippinSlow',
   storeTagline: 'Crafted Cold Brew & Milk Tea',
   storeWhatsapp: '',
-  bankInfo: '',
+  bankInfo: 'Transfer Bank Jago 103951912025 a.n. Rizka Ayu Prastiwi',
 };
 
 export function loadMenuPrices(): MenuPriceMap {
@@ -72,9 +72,13 @@ export function loadPaymentSettings(): PaymentSettings {
   try {
     const raw = localStorage.getItem(STORAGE_PAYMENT_KEY);
     if (!raw) return { ...DEFAULT_PAYMENT_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<PaymentSettings>;
     return {
       ...DEFAULT_PAYMENT_SETTINGS,
-      ...(JSON.parse(raw) as Partial<PaymentSettings>),
+      ...parsed,
+      bankInfo: parsed.bankInfo?.trim()
+        ? parsed.bankInfo
+        : DEFAULT_PAYMENT_SETTINGS.bankInfo,
     };
   } catch {
     return { ...DEFAULT_PAYMENT_SETTINGS };
@@ -226,18 +230,22 @@ export function encodeInvoicePayload(payload: InvoicePayload): string {
     payload.storeTagline !== DEFAULT_PAYMENT_SETTINGS.storeTagline
       ? payload.storeTagline
       : '';
+  const customBankInfo =
+    payload.bankInfo !== DEFAULT_PAYMENT_SETTINGS.bankInfo
+      ? payload.bankInfo
+      : '';
 
   if (
     customStoreName ||
     customTagline ||
     payload.storeWhatsapp ||
-    payload.bankInfo
+    customBankInfo
   ) {
     tuple.push(
       customStoreName,
       customTagline,
       payload.storeWhatsapp,
-      payload.bankInfo
+      customBankInfo
     );
   }
 
@@ -302,7 +310,10 @@ export function decodeInvoicePayload(encoded: string): InvoicePayload | null {
       const storeTagline =
         String(tuple[11] ?? '') || DEFAULT_PAYMENT_SETTINGS.storeTagline;
       const storeWhatsapp = String(tuple[12] ?? '');
-      const bankInfo = String(tuple[13] ?? '');
+      const bankInfo =
+        tuple.length > 13
+          ? String(tuple[13] ?? '') || DEFAULT_PAYMENT_SETTINGS.bankInfo
+          : DEFAULT_PAYMENT_SETTINGS.bankInfo;
 
       if (items.length === 0) return null;
 
@@ -420,11 +431,11 @@ export function buildInvoiceCaption(
     lines.push(`Catatan: ${payload.notes}`);
   }
 
-  if (payload.bankInfo.trim() && payload.paymentStatus !== 'LUNAS') {
-    lines.push('', '*Informasi Pembayaran:*', payload.bankInfo.trim());
-  }
-
   lines.push('', `Lihat invoice lengkap di link berikut:`, shareUrl);
+
+  if (payload.bankInfo.trim() && payload.paymentStatus !== 'LUNAS') {
+    lines.push('', '*PEMBAYARAN*', payload.bankInfo.trim());
+  }
 
   return lines.join('\n');
 }
