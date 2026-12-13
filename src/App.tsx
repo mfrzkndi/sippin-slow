@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   BarChart3,
@@ -43,6 +43,7 @@ import {
 import {
   appendOrderRows,
   createSippinSlowSpreadsheet,
+  extractSpreadsheetGid,
   extractSpreadsheetId,
   fetchSpreadsheetMetadata,
   readSheetValues,
@@ -228,19 +229,27 @@ export default function App() {
     []
   );
 
+  const autoLoadInFlightRef = useRef(false);
+  const skipEffectSyncRef = useRef(false);
+
   const autoLoadDefaultSheet = useCallback(
     async (token: string): Promise<boolean> => {
       const defaultId = extractSpreadsheetId(DEFAULT_SPREADSHEET_INPUT);
       if (!defaultId) return false;
+      if (autoLoadInFlightRef.current) return true;
 
+      autoLoadInFlightRef.current = true;
       setIsLoadingData(true);
       setSyncError(null);
       try {
+        const defaultGid = extractSpreadsheetGid(DEFAULT_SPREADSHEET_INPUT);
         const conn = await fetchSpreadsheetMetadata(
           token,
           defaultId,
-          DEFAULT_SHEET_TAB || undefined
+          DEFAULT_SHEET_TAB || undefined,
+          defaultGid
         );
+        skipEffectSyncRef.current = true;
         setSheetConnection(conn);
         localStorage.setItem(STORAGE_SHEET_KEY, JSON.stringify(conn));
         await syncFromLiveSheet(conn, token);
@@ -253,6 +262,8 @@ export default function App() {
         );
         setIsLoadingData(false);
         return false;
+      } finally {
+        autoLoadInFlightRef.current = false;
       }
     },
     [syncFromLiveSheet]
@@ -261,6 +272,10 @@ export default function App() {
   // Trigger sync when both token and sheetConnection exist, or auto-load default sheet
   useEffect(() => {
     if (!accessToken) return;
+    if (skipEffectSyncRef.current) {
+      skipEffectSyncRef.current = false;
+      return;
+    }
     if (sheetConnection) {
       syncFromLiveSheet(sheetConnection, accessToken);
     } else if (extractSpreadsheetId(DEFAULT_SPREADSHEET_INPUT)) {
@@ -297,6 +312,7 @@ export default function App() {
         return;
       }
 
+      skipEffectSyncRef.current = true;
       setUser(result.user);
       setAccessToken(result.accessToken);
       if (sheetConnection) {
@@ -328,6 +344,7 @@ export default function App() {
   };
 
   const handleConnectSheet = (conn: SheetConnection) => {
+    skipEffectSyncRef.current = true;
     setSheetConnection(conn);
     localStorage.setItem(STORAGE_SHEET_KEY, JSON.stringify(conn));
     if (accessToken) {
@@ -1315,6 +1332,7 @@ export default function App() {
         isSigningIn={isSigningIn}
         accessToken={accessToken}
         currentConnection={sheetConnection}
+        externalError={syncError}
         onSignIn={handleSignIn}
         onConnectSheet={handleConnectSheet}
         onCreateNewSheet={handleCreateNewSheet}

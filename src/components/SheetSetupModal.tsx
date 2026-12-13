@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { FileSpreadsheet, Link2, PlusCircle, Upload, X } from 'lucide-react';
 import { SheetConnection } from '../types/order';
 import {
+  extractSpreadsheetGid,
   extractSpreadsheetId,
   fetchSpreadsheetMetadata,
 } from '../services/googleSheets';
@@ -13,6 +14,7 @@ interface SheetSetupModalProps {
   isSigningIn: boolean;
   accessToken: string | null;
   currentConnection: SheetConnection | null;
+  externalError?: string | null;
   onSignIn: () => void;
   onConnectSheet: (connection: SheetConnection) => void;
   onCreateNewSheet: (title: string, seedCsvText?: string) => Promise<void>;
@@ -25,6 +27,7 @@ export const SheetSetupModal: React.FC<SheetSetupModalProps> = ({
   isSigningIn,
   accessToken,
   currentConnection,
+  externalError,
   onSignIn,
   onConnectSheet,
   onCreateNewSheet,
@@ -61,7 +64,13 @@ export const SheetSetupModal: React.FC<SheetSetupModalProps> = ({
 
     setIsLoadingMeta(true);
     try {
-      const meta = await fetchSpreadsheetMetadata(accessToken, id);
+      const gid = extractSpreadsheetGid(sheetInput);
+      const meta = await fetchSpreadsheetMetadata(
+        accessToken,
+        id,
+        undefined,
+        gid
+      );
       setLoadedMeta(meta);
       setSelectedTab(meta.sheetName);
     } catch (err) {
@@ -293,9 +302,9 @@ export const SheetSetupModal: React.FC<SheetSetupModalProps> = ({
             </>
           )}
 
-          {errorMsg && (
+          {(errorMsg || externalError) && (
             <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
-              {errorMsg}
+              {errorMsg || externalError}
             </div>
           )}
         </div>

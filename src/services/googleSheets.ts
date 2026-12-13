@@ -49,26 +49,54 @@ async function sheetsFetch<T>(url: string, token: string, init?: RequestInit): P
   return res.json() as Promise<T>;
 }
 
-export function extractSpreadsheetId(input: string): string | null {
+function stripWrappingQuotes(input: string): string {
   const trimmed = input.trim();
-  if (!trimmed) return null;
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
 
-  const urlMatch = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+export function extractSpreadsheetId(input: string): string | null {
+  const cleaned = stripWrappingQuotes(input);
+  if (!cleaned) return null;
+
+  const urlMatch = cleaned.match(
+    /\/spreadsheets\/(?:u\/\d+\/)?d\/([a-zA-Z0-9-_]+)/
+  );
   if (urlMatch?.[1]) {
     return urlMatch[1];
   }
 
-  if (/^[a-zA-Z0-9-_]{20,}$/.test(trimmed)) {
-    return trimmed;
+  const queryIdMatch = cleaned.match(/[?&]id=([a-zA-Z0-9-_]{20,})/);
+  if (queryIdMatch?.[1]) {
+    return queryIdMatch[1];
+  }
+
+  if (/^[a-zA-Z0-9-_]{20,}$/.test(cleaned)) {
+    return cleaned;
   }
 
   return null;
 }
 
+export function extractSpreadsheetGid(input: string): number | null {
+  const cleaned = stripWrappingQuotes(input);
+  if (!cleaned) return null;
+  const gidMatch = cleaned.match(/[?&#]gid=(\d+)/);
+  if (!gidMatch?.[1]) return null;
+  const gid = Number(gidMatch[1]);
+  return Number.isFinite(gid) ? gid : null;
+}
+
 export async function fetchSpreadsheetMetadata(
   token: string,
   spreadsheetId: string,
-  preferredSheetName?: string
+  preferredSheetName?: string,
+  preferredSheetId?: number | null
 ): Promise<SheetConnection> {
   const data = await sheetsFetch<{
     properties: { title: string };
@@ -99,6 +127,9 @@ export async function fetchSpreadsheetMetadata(
   const chosen =
     (preferredSheetName &&
       availableSheets.find((s) => s.title === preferredSheetName)) ||
+    (preferredSheetId !== undefined &&
+      preferredSheetId !== null &&
+      availableSheets.find((s) => s.sheetId === preferredSheetId)) ||
     availableSheets[0];
 
   return {

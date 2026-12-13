@@ -9,12 +9,16 @@ export default defineConfig(({mode}) => {
   const defaultSheetInput =
     process.env.sippinslow_order ||
     env.sippinslow_order ||
+    process.env.SIPPINSLOW_ORDER ||
+    env.SIPPINSLOW_ORDER ||
     process.env.VITE_DEFAULT_SPREADSHEET_ID ||
     env.VITE_DEFAULT_SPREADSHEET_ID ||
     '';
   const defaultSheetTab =
     process.env.sippinslow_sheet_tab ||
     env.sippinslow_sheet_tab ||
+    process.env.SIPPINSLOW_SHEET_TAB ||
+    env.SIPPINSLOW_SHEET_TAB ||
     process.env.VITE_DEFAULT_SHEET_TAB ||
     env.VITE_DEFAULT_SHEET_TAB ||
     '';
