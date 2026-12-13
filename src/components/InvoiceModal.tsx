@@ -44,6 +44,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const [paymentStatus, setPaymentStatus] =
     useState<PaymentStatus>('BELUM_LUNAS');
   const [showPrices, setShowPrices] = useState(true);
+  const [includeQrisInLink, setIncludeQrisInLink] = useState(true);
   const [overridePrices, setOverridePrices] = useState<Record<string, number>>(
     {}
   );
@@ -56,8 +57,17 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       showPrices,
       paymentStatus,
       overrideItemPrices: overridePrices,
+      includeQris: includeQrisInLink,
     });
-  }, [order, menuPrices, paymentSettings, showPrices, paymentStatus, overridePrices]);
+  }, [
+    order,
+    menuPrices,
+    paymentSettings,
+    showPrices,
+    paymentStatus,
+    overridePrices,
+    includeQrisInLink,
+  ]);
 
   const shareUrl = useMemo(() => {
     if (!payload) return '';
@@ -186,27 +196,47 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                  <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={showPrices}
-                      onChange={(e) => {
-                        setShowPrices(e.target.checked);
-                        setCustomCaption(null);
-                      }}
-                      className="h-4 w-4 rounded border-slate-300 text-slate-900"
-                    />
-                    Tampilkan harga &amp; total
-                  </label>
-                  <button
-                    type="button"
-                    onClick={onOpenPriceSettings}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline"
-                  >
-                    <Settings className="h-3.5 w-3.5" />
-                    Atur Harga &amp; Rekening
-                  </button>
+                <div className="space-y-2.5 border-t border-slate-100 pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={showPrices}
+                        onChange={(e) => {
+                          setShowPrices(e.target.checked);
+                          setCustomCaption(null);
+                        }}
+                        className="h-4 w-4 rounded border-slate-300 text-slate-900"
+                      />
+                      Tampilkan harga &amp; total
+                    </label>
+                    <button
+                      type="button"
+                      onClick={onOpenPriceSettings}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline"
+                    >
+                      <Settings className="h-3.5 w-3.5" />
+                      Atur Harga &amp; Rekening
+                    </button>
+                  </div>
+
+                  {paymentSettings.qrisPayload && (
+                    <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includeQrisInLink}
+                        onChange={(e) => {
+                          setIncludeQrisInLink(e.target.checked);
+                          setCustomCaption(null);
+                        }}
+                        className="h-4 w-4 rounded border-slate-300 text-slate-900"
+                      />
+                      <span>
+                        Sematkan QRIS di link (nonaktifkan untuk link lebih
+                        pendek)
+                      </span>
+                    </label>
+                  )}
                 </div>
 
                 {showPrices && uniqueOrderItemNames.length > 0 && (
