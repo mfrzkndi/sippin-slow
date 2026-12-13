@@ -117,3 +117,41 @@ export interface InvoicePayload {
   bankInfo: string;
 }
 
+export type PriceStatusFormat = 'binary' | 'boolean' | 'label';
+
+export interface PriceSheetSchema {
+  sheetName: string;
+  sheetId: number;
+  headers: string[];
+  nameCol: number;
+  priceCol: number;
+  hppCol: number;
+  statusCol: number;
+  statusFormat: PriceStatusFormat;
+  activeValue: string | boolean | number;
+  inactiveValue: string | boolean | number;
+}
+
+export interface PriceSheetItem {
+  rowNumber: number;
+  nama_item: string;
+  harga: number;
+  hpp: number;
+  isActive: boolean;
+  rawRow: (string | number | boolean)[];
+}
+
+export interface PriceSheetData {
+  schema: PriceSheetSchema;
+  items: PriceSheetItem[];
+}
+
+export interface PriceItemDraft {
+  rowNumber?: number;
+  nama_item: string;
+  harga: number;
+  hpp: number;
+  isActive: boolean;
+  rawRow?: (string | number | boolean)[];
+}
+

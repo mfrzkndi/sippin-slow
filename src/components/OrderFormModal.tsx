@@ -17,6 +17,7 @@ interface OrderFormModalProps {
   editingOrder: GroupedOrder | null;
   nextOrderId: number;
   menuItems: Array<{ name: string; count: number }>;
+  menuPrices?: Record<string, number>;
   customers: CustomerDirectoryEntry[];
   onClose: () => void;
   onSubmitDraft: (draft: OrderDraft) => void;
@@ -29,6 +30,7 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
   editingOrder,
   nextOrderId,
   menuItems,
+  menuPrices,
   customers,
   onClose,
   onSubmitDraft,
@@ -209,11 +211,12 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {menuItems.slice(0, 12).map((item) => {
+              <div className="grid max-h-72 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                {menuItems.map((item) => {
                   const selected = items.find(
                     (i) => i.nama_item.toUpperCase() === item.name.toUpperCase()
                   );
+                  const unitPrice = menuPrices?.[item.name.toUpperCase()] ?? 0;
                   return (
                     <button
                       key={item.name}
@@ -225,13 +228,17 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
                           : 'border-slate-200 bg-white text-slate-800 hover:border-slate-400 hover:bg-slate-50'
                       }`}
                     >
-                      <span className="truncate">{item.name}</span>
+                      <span className="min-w-0 flex-1 truncate">{item.name}</span>
                       <span
-                        className={`shrink-0 font-mono tabular-nums ${
+                        className={`shrink-0 font-mono text-[11px] tabular-nums ${
                           selected ? 'text-emerald-300' : 'text-slate-400'
                         }`}
                       >
-                        {selected ? `x${selected.qty}` : '+'}
+                        {selected
+                          ? `x${selected.qty}`
+                          : unitPrice > 0
+                            ? formatRupiah(unitPrice)
+                            : '+'}
                       </span>
                     </button>
                   );

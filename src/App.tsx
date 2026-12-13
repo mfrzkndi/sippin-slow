@@ -8,7 +8,6 @@ import {
   Edit3,
   ExternalLink,
   FileSpreadsheet,
-  Globe,
   LogOut,
   Menu,
   MessageCircle,
@@ -30,6 +29,9 @@ import {
   OrderRow,
   PaymentSettings,
   PendingConfirmation,
+  PriceItemDraft,
+  PriceSheetData,
+  PriceSheetItem,
   SheetConnection,
 } from './types/order';
 import {
@@ -41,14 +43,21 @@ import {
 } from './services/googleAuth';
 import {
   appendOrderRows,
+  appendPriceRow,
+  createPriceSheetTab,
   createSippinSlowSpreadsheet,
+  deletePriceRow,
   extractSpreadsheetGid,
   extractSpreadsheetId,
   fetchSpreadsheetMetadata,
+  findPriceSheetTab,
+  readPriceSheet,
   readSheetValues,
   setOrderDeletedStatus,
+  setPriceItemActiveStatus,
   SheetsApiError,
   updateOrderInSheet,
+  updatePriceRow,
 } from './services/googleSheets';
 import {
   buildCustomerDirectory,
@@ -76,7 +85,6 @@ import { OrderFormModal } from './components/OrderFormModal';
 import { SheetSetupModal } from './components/SheetSetupModal';
 import { DailyRecapView } from './components/DailyRecapView';
 import { RawSheetTableView } from './components/RawSheetTableView';
-import { GitHubPagesGuideView } from './components/GitHubPagesGuideView';
 import { InvoiceModal } from './components/InvoiceModal';
 import { PriceSettingsModal } from './components/PriceSettingsModal';
 import { PublicInvoiceView } from './components/PublicInvoiceView';
@@ -86,19 +94,72 @@ import {
   DEFAULT_SPREADSHEET_INPUT,
 } from './config/sheetConfig';
 
-type ActiveTab = 'orders' | 'recap' | 'sheet' | 'deploy';
+type ActiveTab = 'orders' | 'recap' | 'sheet';
 type OrderFilter = 'active' | 'delivery' | 'pickup' | 'deleted';
 
 const STORAGE_SHEET_KEY = 'sippinslow_sheet_connection_v1';
 const STORAGE_POLL_KEY = 'sippinslow_poll_interval_v1';
+const STORAGE_KEEP_SIGNED_IN_KEY = 'sippinslow_keep_signed_in_v1';
+const SESSION_SNAPSHOT_KEY = 'sippinslow_tab_snapshot_v1';
+
+interface TabSnapshot {
+  orderRows: OrderRow[];
+  groupedOrders: GroupedOrder[];
+  priceSheetData: PriceSheetData | null;
+  lastSyncIso: string | null;
+}
+
+function loadTabSnapshot(): TabSnapshot | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<TabSnapshot>;
+    return {
+      orderRows: Array.isArray(parsed.orderRows) ? parsed.orderRows : [],
+      groupedOrders: Array.isArray(parsed.groupedOrders)
+        ? parsed.groupedOrders
+        : [],
+      priceSheetData: parsed.priceSheetData ?? null,
+      lastSyncIso:
+        typeof parsed.lastSyncIso === 'string' ? parsed.lastSyncIso : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveTabSnapshot(snapshot: TabSnapshot): void {
+  try {
+    sessionStorage.setItem(SESSION_SNAPSHOT_KEY, JSON.stringify(snapshot));
+  } catch {
+    // Ignore sessionStorage quota issues
+  }
+}
+
+function clearTabSnapshot(): void {
+  try {
+    sessionStorage.removeItem(SESSION_SNAPSHOT_KEY);
+  } catch {
+    // Ignore storage removal errors
+  }
+}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('orders');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  // Auth state (access token is in memory only, never localStorage)
+  // Auth state (access token is in memory only, never localStorage/sessionStorage)
   const [user, setUser] = useState<User | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [isAuthChecking, setIsAuthChecking] = useState(true);
+  const [keepSignedIn, setKeepSignedIn] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEEP_SIGNED_IN_KEY);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
@@ -117,6 +178,9 @@ export default function App() {
   // Data state
   const [orderRows, setOrderRows] = useState<OrderRow[]>([]);
   const [groupedOrders, setGroupedOrders] = useState<GroupedOrder[]>([]);
+  const [priceSheetData, setPriceSheetData] = useState<PriceSheetData | null>(
+    null
+  );
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
@@ -160,30 +224,69 @@ export default function App() {
     }
   );
 
-  // Auth listener with admin allowlist enforcement
+  // Auth listener with admin allowlist enforcement and tab refresh session retention
   useEffect(() => {
     const unsubscribe = initAuth(
       async (authedUser, token) => {
         if (!isAuthorizedAdminEmail(authedUser.email)) {
           await logout();
+          clearTabSnapshot();
           setUser(null);
           setAccessToken(null);
           setOrderRows([]);
           setGroupedOrders([]);
+          setPriceSheetData(null);
+          setLastSyncAt(null);
           setAuthNotice(
             `Akses ditolak: akun ${authedUser.email ?? ''} tidak terdaftar sebagai admin SippinSlow.`
           );
+          setIsAuthChecking(false);
           return;
         }
         setUser(authedUser);
         setAccessToken(token);
         setAuthNotice(null);
+        setIsAuthChecking(false);
+      },
+      async (restoredUser) => {
+        if (!isAuthorizedAdminEmail(restoredUser.email)) {
+          await logout();
+          clearTabSnapshot();
+          setUser(null);
+          setAccessToken(null);
+          setOrderRows([]);
+          setGroupedOrders([]);
+          setPriceSheetData(null);
+          setLastSyncAt(null);
+          setAuthNotice(
+            `Akses ditolak: akun ${restoredUser.email ?? ''} tidak terdaftar sebagai admin SippinSlow.`
+          );
+          setIsAuthChecking(false);
+          return;
+        }
+        setUser(restoredUser);
+        setAccessToken(null);
+        setAuthNotice(null);
+        const snapshot = loadTabSnapshot();
+        if (snapshot) {
+          setOrderRows(snapshot.orderRows);
+          setGroupedOrders(snapshot.groupedOrders);
+          setPriceSheetData(snapshot.priceSheetData);
+          setLastSyncAt(
+            snapshot.lastSyncIso ? new Date(snapshot.lastSyncIso) : null
+          );
+        }
+        setIsAuthChecking(false);
       },
       () => {
+        clearTabSnapshot();
         setUser(null);
         setAccessToken(null);
         setOrderRows([]);
         setGroupedOrders([]);
+        setPriceSheetData(null);
+        setLastSyncAt(null);
+        setIsAuthChecking(false);
       }
     );
     return unsubscribe;
@@ -197,21 +300,33 @@ export default function App() {
       }
       setSyncError(null);
       try {
-        const values = await readSheetValues(
-          token,
-          conn.spreadsheetId,
-          conn.sheetName
-        );
+        const priceTab = findPriceSheetTab(conn);
+        const [values, priceData] = await Promise.all([
+          readSheetValues(token, conn.spreadsheetId, conn.sheetName),
+          priceTab
+            ? readPriceSheet(token, conn.spreadsheetId, priceTab).catch(
+                () => null
+              )
+            : Promise.resolve(null),
+        ]);
         const parsed = parseSheetValues(values);
+        const syncedAt = new Date();
         setOrderRows(parsed.orderRows);
         setGroupedOrders(parsed.groupedOrders);
-        setLastSyncAt(new Date());
+        setPriceSheetData(priceData);
+        setLastSyncAt(syncedAt);
+        saveTabSnapshot({
+          orderRows: parsed.orderRows,
+          groupedOrders: parsed.groupedOrders,
+          priceSheetData: priceData,
+          lastSyncIso: syncedAt.toISOString(),
+        });
       } catch (err) {
         if (err instanceof SheetsApiError && err.status === 401) {
           clearAccessToken();
           setAccessToken(null);
           setSyncError(
-            'Sesi akses Google Sheets berakhir. Silakan klik Sign in with Google untuk melanjutkan sinkronisasi real-time.'
+            'Sesi akses Google Sheets berakhir. Klik Aktifkan Sinkronisasi untuk melanjutkan sinkronisasi real-time.'
           );
         } else {
           setSyncError(
@@ -294,17 +409,30 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [accessToken, sheetConnection, pollSeconds, syncFromLiveSheet]);
 
+  const handleToggleKeepSignedIn = (checked: boolean) => {
+    setKeepSignedIn(checked);
+    try {
+      localStorage.setItem(STORAGE_KEEP_SIGNED_IN_KEY, String(checked));
+    } catch {
+      // Ignore storage error
+    }
+  };
+
   const handleSignIn = async () => {
     setIsSigningIn(true);
     setAuthNotice(null);
+    setSyncError(null);
     try {
-      const result = await googleSignIn();
+      const result = await googleSignIn({ keepSignedIn });
       if (!isAuthorizedAdminEmail(result.user.email)) {
         await logout();
+        clearTabSnapshot();
         setUser(null);
         setAccessToken(null);
         setOrderRows([]);
         setGroupedOrders([]);
+        setPriceSheetData(null);
+        setLastSyncAt(null);
         setAuthNotice(
           `Akses ditolak: akun ${result.user.email ?? ''} tidak terdaftar sebagai admin SippinSlow.`
         );
@@ -333,13 +461,72 @@ export default function App() {
     }
   };
 
+  const ensureSheetsAccessToken = async (): Promise<string> => {
+    const existing = getAccessToken();
+    if (existing) return existing;
+
+    setIsSigningIn(true);
+    setAuthNotice(null);
+    setSyncError(null);
+    try {
+      const result = await googleSignIn({
+        keepSignedIn,
+        loginHint: user?.email ?? undefined,
+      });
+      if (!isAuthorizedAdminEmail(result.user.email)) {
+        await logout();
+        clearTabSnapshot();
+        setUser(null);
+        setAccessToken(null);
+        setOrderRows([]);
+        setGroupedOrders([]);
+        setPriceSheetData(null);
+        setLastSyncAt(null);
+        throw new Error(
+          `Akses ditolak: akun ${result.user.email ?? ''} tidak terdaftar sebagai admin SippinSlow.`
+        );
+      }
+      setUser(result.user);
+      setAccessToken(result.accessToken);
+      return result.accessToken;
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
+  const handleReconnectSheets = async () => {
+    setSyncError(null);
+    setAuthNotice(null);
+    try {
+      skipEffectSyncRef.current = true;
+      const token = await ensureSheetsAccessToken();
+      if (sheetConnection) {
+        await syncFromLiveSheet(sheetConnection, token);
+      } else {
+        const loadedDefault = await autoLoadDefaultSheet(token);
+        if (!loadedDefault) {
+          setSheetSetupOpen(true);
+        }
+      }
+    } catch (err) {
+      setSyncError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal mengaktifkan sinkronisasi Google Sheets. Pastikan pop-up diizinkan.'
+      );
+    }
+  };
+
   const handleSignOut = async () => {
     await logout();
+    clearTabSnapshot();
     setUser(null);
     setAccessToken(null);
     setOrderRows([]);
     setGroupedOrders([]);
+    setPriceSheetData(null);
     setLastSyncAt(null);
+    setSyncError(null);
   };
 
   const handleConnectSheet = (conn: SheetConnection) => {
@@ -405,6 +592,56 @@ export default function App() {
     [groupedOrders]
   );
 
+  const effectiveMenuPrices = useMemo(() => {
+    const merged: MenuPriceMap = { ...menuPrices };
+    if (priceSheetData) {
+      for (const item of priceSheetData.items) {
+        const key = item.nama_item.trim().toUpperCase();
+        if (key && item.harga > 0) {
+          merged[key] = item.harga;
+        }
+      }
+    }
+    return merged;
+  }, [menuPrices, priceSheetData]);
+
+  const activeOrderMenuCatalog = useMemo(() => {
+    if (!priceSheetData || priceSheetData.items.length === 0) {
+      return menuCatalog;
+    }
+
+    const orderCountMap = new Map<string, number>();
+    for (const m of menuCatalog) {
+      orderCountMap.set(m.name.toUpperCase(), m.count);
+    }
+
+    const inactiveSet = new Set<string>();
+    const activeFromSheet: Array<{ name: string; count: number }> = [];
+    const seen = new Set<string>();
+
+    for (const item of priceSheetData.items) {
+      const upper = item.nama_item.trim().toUpperCase();
+      if (!upper) continue;
+      if (!item.isActive) {
+        inactiveSet.add(upper);
+        continue;
+      }
+      if (!seen.has(upper)) {
+        seen.add(upper);
+        activeFromSheet.push({
+          name: upper,
+          count: orderCountMap.get(upper) ?? 0,
+        });
+      }
+    }
+
+    const extraFromOrders = menuCatalog.filter(
+      (m) => !seen.has(m.name.toUpperCase()) && !inactiveSet.has(m.name.toUpperCase())
+    );
+
+    return [...activeFromSheet, ...extraFromOrders];
+  }, [menuCatalog, priceSheetData]);
+
   const customerDirectory = useMemo(
     () => buildCustomerDirectory(groupedOrders),
     [groupedOrders]
@@ -463,7 +700,7 @@ export default function App() {
 
   // Mutation handlers (all wrapped in ConfirmActionModal!)
   const handleSubmitOrderDraft = (draft: OrderDraft) => {
-    if (!accessToken || !sheetConnection) {
+    if (!sheetConnection) {
       setSheetSetupOpen(true);
       return;
     }
@@ -491,9 +728,10 @@ export default function App() {
       variant: 'primary',
       details: detailLines,
       onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
         if (isEditing && editingOrder) {
           await updateOrderInSheet(
-            accessToken,
+            token,
             sheetConnection.spreadsheetId,
             sheetConnection.sheetName,
             sheetConnection.sheetId,
@@ -502,13 +740,13 @@ export default function App() {
           );
         } else {
           await appendOrderRows(
-            accessToken,
+            token,
             sheetConnection.spreadsheetId,
             sheetConnection.sheetName,
             newRows
           );
         }
-        await syncFromLiveSheet(sheetConnection, accessToken);
+        await syncFromLiveSheet(sheetConnection, token);
         setOrderModalOpen(false);
         setEditingOrder(null);
       },
@@ -516,7 +754,7 @@ export default function App() {
   };
 
   const handleToggleDeleteOrder = (order: GroupedOrder) => {
-    if (!accessToken || !sheetConnection) {
+    if (!sheetConnection) {
       setSheetSetupOpen(true);
       return;
     }
@@ -537,14 +775,15 @@ export default function App() {
         ...order.items.map((i) => `• ${i.nama_item} x${i.qty}`),
       ],
       onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
         await setOrderDeletedStatus(
-          accessToken,
+          token,
           sheetConnection.spreadsheetId,
           sheetConnection.sheetName,
           order.rowNumbers,
           nextDeleted
         );
-        await syncFromLiveSheet(sheetConnection, accessToken);
+        await syncFromLiveSheet(sheetConnection, token);
       },
     });
   };
@@ -552,7 +791,7 @@ export default function App() {
   const handleCopyCaptionWithLink = async (order: GroupedOrder) => {
     const payload = buildInvoicePayloadFromOrder(
       order,
-      menuPrices,
+      effectiveMenuPrices,
       paymentSettings
     );
     const url = buildInvoiceShareUrl(payload);
@@ -580,11 +819,155 @@ export default function App() {
     savePaymentSettings(settings);
   };
 
+  const handleCreatePriceSheetTab = () => {
+    if (!sheetConnection) {
+      setSheetSetupOpen(true);
+      return;
+    }
+
+    setPendingConfirm({
+      title: 'Buat Tab "harga" di Google Sheets?',
+      description: `Akan menambahkan lembar kerja baru bernama "harga" pada spreadsheet "${sheetConnection.spreadsheetTitle}" dengan kolom nama_item, harga, hpp, aktif.`,
+      confirmLabel: 'Ya, Buat Tab "harga"',
+      variant: 'primary',
+      details: ['Kolom awal: nama_item | harga | hpp | aktif'],
+      onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
+        const newTab = await createPriceSheetTab(
+          token,
+          sheetConnection.spreadsheetId
+        );
+        const updatedConn: SheetConnection = {
+          ...sheetConnection,
+          availableSheets: [...sheetConnection.availableSheets, newTab],
+        };
+        setSheetConnection(updatedConn);
+        localStorage.setItem(STORAGE_SHEET_KEY, JSON.stringify(updatedConn));
+        await syncFromLiveSheet(updatedConn, token);
+      },
+    });
+  };
+
+  const handleAddPriceItem = (draft: PriceItemDraft) => {
+    if (!sheetConnection || !priceSheetData) return;
+
+    setPendingConfirm({
+      title: `Tambah Item "${draft.nama_item}"?`,
+      description: `Baris baru akan ditambahkan ke tab "${priceSheetData.schema.sheetName}" di Google Sheets "${sheetConnection.spreadsheetTitle}".`,
+      confirmLabel: 'Ya, Tambahkan Item',
+      variant: 'primary',
+      details: [
+        `Nama Item: ${draft.nama_item}`,
+        `Harga Jual: ${formatRupiah(draft.harga)}`,
+        `HPP: ${formatRupiah(draft.hpp)}`,
+        `Status: ${draft.isActive ? 'Aktif' : 'Nonaktif'}`,
+      ],
+      onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
+        await appendPriceRow(
+          token,
+          sheetConnection.spreadsheetId,
+          priceSheetData.schema,
+          draft
+        );
+        await syncFromLiveSheet(sheetConnection, token);
+      },
+    });
+  };
+
+  const handleUpdatePriceItem = (
+    item: PriceSheetItem,
+    draft: PriceItemDraft
+  ) => {
+    if (!sheetConnection || !priceSheetData) return;
+
+    setPendingConfirm({
+      title: `Perbarui "${item.nama_item}"?`,
+      description: `Baris ke-${item.rowNumber} pada tab "${priceSheetData.schema.sheetName}" di Google Sheets "${sheetConnection.spreadsheetTitle}" akan diperbarui.`,
+      confirmLabel: 'Ya, Simpan Perubahan',
+      variant: 'primary',
+      details: [
+        `Nama Item: ${draft.nama_item}`,
+        `Harga Jual: ${formatRupiah(draft.harga)}`,
+        `HPP: ${formatRupiah(draft.hpp)}`,
+        `Status: ${draft.isActive ? 'Aktif' : 'Nonaktif'}`,
+      ],
+      onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
+        await updatePriceRow(
+          token,
+          sheetConnection.spreadsheetId,
+          priceSheetData.schema,
+          item.rowNumber,
+          draft
+        );
+        await syncFromLiveSheet(sheetConnection, token);
+      },
+    });
+  };
+
+  const handleTogglePriceItemActive = (item: PriceSheetItem) => {
+    if (!sheetConnection || !priceSheetData) return;
+    const nextActive = !item.isActive;
+
+    setPendingConfirm({
+      title: nextActive
+        ? `Aktifkan "${item.nama_item}"?`
+        : `Nonaktifkan "${item.nama_item}"?`,
+      description: `Status item pada baris ke-${item.rowNumber} di tab "${priceSheetData.schema.sheetName}" akan diubah menjadi ${nextActive ? 'Aktif' : 'Nonaktif'}.`,
+      confirmLabel: nextActive ? 'Ya, Aktifkan' : 'Ya, Nonaktifkan',
+      variant: nextActive ? 'primary' : 'danger',
+      details: [
+        `Item: ${item.nama_item}`,
+        `Harga: ${formatRupiah(item.harga)} · HPP: ${formatRupiah(item.hpp)}`,
+        nextActive
+          ? 'Item akan muncul kembali di daftar pilih menu Catat Order.'
+          : 'Item akan disembunyikan dari daftar pilih menu Catat Order.',
+      ],
+      onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
+        await setPriceItemActiveStatus(
+          token,
+          sheetConnection.spreadsheetId,
+          priceSheetData.schema,
+          item.rowNumber,
+          nextActive
+        );
+        await syncFromLiveSheet(sheetConnection, token);
+      },
+    });
+  };
+
+  const handleDeletePriceItem = (item: PriceSheetItem) => {
+    if (!sheetConnection || !priceSheetData) return;
+
+    setPendingConfirm({
+      title: `Hapus "${item.nama_item}" dari Sheet Harga?`,
+      description: `Baris ke-${item.rowNumber} akan dihapus permanen dari tab "${priceSheetData.schema.sheetName}" di Google Sheets "${sheetConnection.spreadsheetTitle}".`,
+      confirmLabel: 'Ya, Hapus Item',
+      variant: 'danger',
+      details: [
+        `Baris: ${item.rowNumber}`,
+        `Nama Item: ${item.nama_item}`,
+        `Harga: ${formatRupiah(item.harga)} · HPP: ${formatRupiah(item.hpp)}`,
+      ],
+      onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
+        await deletePriceRow(
+          token,
+          sheetConnection.spreadsheetId,
+          priceSheetData.schema.sheetId,
+          item.rowNumber
+        );
+        await syncFromLiveSheet(sheetConnection, token);
+      },
+    });
+  };
+
   const tabTitles: Record<ActiveTab, string> = {
     orders: 'Pencatatan Pesanan',
     recap: 'Rekap Produksi',
     sheet: 'Tabel Spreadsheet',
-    deploy: 'Deploy GitHub Pages',
   };
 
   const todayIso = getTodayIso();
@@ -594,8 +977,26 @@ export default function App() {
     return <PublicInvoiceView payload={decoded} />;
   }
 
+  if (isAuthChecking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4 text-slate-900">
+        <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-8 text-center shadow-sm">
+          <img
+            src="./logo.svg"
+            alt="SippinSlow"
+            className="mx-auto h-12 w-auto object-contain"
+          />
+          <div className="mt-5 flex items-center justify-center gap-2 text-xs text-slate-500">
+            <RefreshCw className="h-3.5 w-3.5 animate-spin text-slate-400" />
+            <span>Memeriksa sesi login...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const isAuthorizedSession = Boolean(
-    user && accessToken && isAuthorizedAdminEmail(user.email)
+    user && isAuthorizedAdminEmail(user.email)
   );
 
   if (!isAuthorizedSession) {
@@ -613,7 +1014,7 @@ export default function App() {
             </h1>
           </div>
 
-          <div className="mt-6">
+          <div className="mt-6 space-y-3">
             <GoogleSignInButton
               onClick={handleSignIn}
               disabled={isSigningIn}
@@ -621,6 +1022,16 @@ export default function App() {
                 isSigningIn ? 'Memverifikasi akun...' : 'Sign in with Google'
               }
             />
+
+            <label className="flex cursor-pointer items-center justify-center gap-2 pt-1 text-xs text-slate-600 select-none">
+              <input
+                type="checkbox"
+                checked={keepSignedIn}
+                onChange={(e) => handleToggleKeepSignedIn(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+              />
+              <span>Tetap login di perangkat ini</span>
+            </label>
           </div>
 
           {authNotice && (
@@ -714,21 +1125,6 @@ export default function App() {
             <Table2 className="h-4 w-4 shrink-0" />
             Tabel Sheet
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('deploy');
-              setMobileNavOpen(false);
-            }}
-            className={`flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors whitespace-nowrap ${
-              activeTab === 'deploy'
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
-          >
-            <Globe className="h-4 w-4 shrink-0" />
-            GitHub Pages
-          </button>
           <div className="pt-2">
             <button
               type="button"
@@ -802,7 +1198,7 @@ export default function App() {
           </div>
 
           <div className="border-t border-slate-200 pt-3">
-            {accessToken && user ? (
+            {user ? (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
@@ -824,25 +1220,41 @@ export default function App() {
                   </button>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600">
-                  <span>Auto-sync:</span>
-                  <select
-                    value={pollSeconds}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      setPollSeconds(val);
-                      localStorage.setItem(STORAGE_POLL_KEY, String(val));
-                    }}
-                    aria-label="Interval sinkronisasi otomatis"
-                    className="h-7 rounded border border-slate-300 bg-white px-2 font-mono text-[11px] text-slate-800"
+                {accessToken ? (
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600">
+                    <span>Auto-sync:</span>
+                    <select
+                      value={pollSeconds}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setPollSeconds(val);
+                        localStorage.setItem(STORAGE_POLL_KEY, String(val));
+                      }}
+                      aria-label="Interval sinkronisasi otomatis"
+                      className="h-7 rounded border border-slate-300 bg-white px-2 font-mono text-[11px] text-slate-800"
+                    >
+                      <option value={10}>10 dtk</option>
+                      <option value={15}>15 dtk</option>
+                      <option value={30}>30 dtk</option>
+                      <option value={60}>60 dtk</option>
+                      <option value={0}>Manual</option>
+                    </select>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleReconnectSheets}
+                    disabled={isSigningIn}
+                    className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
                   >
-                    <option value={10}>10 dtk</option>
-                    <option value={15}>15 dtk</option>
-                    <option value={30}>30 dtk</option>
-                    <option value={60}>60 dtk</option>
-                    <option value={0}>Manual</option>
-                  </select>
-                </div>
+                    <RefreshCw
+                      className={`h-3 w-3 ${isSigningIn ? 'animate-spin' : ''}`}
+                    />
+                    {isSigningIn
+                      ? 'Menghubungkan...'
+                      : 'Aktifkan Sinkronisasi'}
+                  </button>
+                )}
               </div>
             ) : (
               <div className="space-y-2">
@@ -850,11 +1262,7 @@ export default function App() {
                   onClick={handleSignIn}
                   disabled={isSigningIn}
                   label={
-                    isSigningIn
-                      ? 'Menghubungkan...'
-                      : user
-                        ? 'Sambungkan Ulang Google'
-                        : 'Sign in with Google'
+                    isSigningIn ? 'Menghubungkan...' : 'Sign in with Google'
                   }
                 />
                 {authNotice && (
@@ -942,8 +1350,30 @@ export default function App() {
           </div>
         </header>
 
-        {/* Connection / Sync Notice Banner when sheet not selected yet */}
-        {!hasConnectedSheet && (
+        {/* Connection / Sync Notice Banner when sheet not selected yet or tab refreshed */}
+        {!hasConnectedSheet && !accessToken && (
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 sm:px-8">
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+              <div className="flex items-center gap-2">
+                <FileSpreadsheet className="h-4 w-4 text-amber-700 shrink-0" />
+                <span>
+                  Sesi login aktif ({user?.email}). Aktifkan sinkronisasi Google
+                  Sheets untuk memuat spreadsheet SippinSlow secara real-time.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleReconnectSheets}
+                disabled={isSigningIn}
+                className="rounded border border-amber-300 bg-white px-3 py-1 font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60 whitespace-nowrap"
+              >
+                {isSigningIn ? 'Menghubungkan...' : 'Aktifkan Sinkronisasi'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!hasConnectedSheet && accessToken && (
           <div className="border-b border-slate-200 bg-slate-100/80 px-4 py-2.5 sm:px-8">
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-700">
               <div className="flex items-center gap-2">
@@ -965,6 +1395,29 @@ export default function App() {
           </div>
         )}
 
+        {hasConnectedSheet && !accessToken && !syncError && (
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 sm:px-8">
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+              <div className="flex items-center gap-2">
+                <RefreshCw className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                <span>
+                  Sesi tetap login aktif ({user?.email}). Klik untuk
+                  mengaktifkan kembali sinkronisasi &amp; ubah data Google
+                  Sheets.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleReconnectSheets}
+                disabled={isSigningIn}
+                className="rounded border border-amber-300 bg-white px-3 py-1 font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60 whitespace-nowrap"
+              >
+                {isSigningIn ? 'Menghubungkan...' : 'Aktifkan Sinkronisasi'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {syncError && (
           <div className="border-b border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-700 sm:px-8">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -972,10 +1425,11 @@ export default function App() {
               {!accessToken && (
                 <button
                   type="button"
-                  onClick={handleSignIn}
+                  onClick={handleReconnectSheets}
+                  disabled={isSigningIn}
                   className="font-semibold underline"
                 >
-                  Masuk Ulang dengan Google
+                  {isSigningIn ? 'Menghubungkan...' : 'Aktifkan Sinkronisasi'}
                 </button>
               )}
             </div>
@@ -1094,23 +1548,51 @@ export default function App() {
                 </div>
               ) : filteredOrders.length === 0 ? (
                 <div className="rounded-lg border border-slate-200 bg-white px-6 py-14 text-center">
-                  <p className="text-sm font-medium text-slate-900">
-                    Tidak ada pesanan yang sesuai filter
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Ubah kata kunci pencarian atau catat pesanan baru sekarang.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingOrder(null);
-                      setOrderModalOpen(true);
-                    }}
-                    className="mt-4 inline-flex h-10 items-center gap-2 rounded-md bg-emerald-700 px-5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800"
-                  >
-                    <Plus className="h-4 w-4 stroke-[2.5]" />
-                    Catat Order Pertama
-                  </button>
+                  {!accessToken && orderRows.length === 0 ? (
+                    <>
+                      <p className="text-sm font-medium text-slate-900">
+                        Sesi tetap login aktif ({user?.email})
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Aktifkan akses Google Sheets untuk memuat data pesanan
+                        terbaru dari spreadsheet.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleReconnectSheets}
+                        disabled={isSigningIn}
+                        className="mt-4 inline-flex h-10 items-center gap-2 rounded-md bg-slate-900 px-5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:opacity-60"
+                      >
+                        <RefreshCw
+                          className={`h-4 w-4 ${isSigningIn ? 'animate-spin' : ''}`}
+                        />
+                        {isSigningIn
+                          ? 'Menghubungkan...'
+                          : 'Aktifkan Sinkronisasi Sheets'}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm font-medium text-slate-900">
+                        Tidak ada pesanan yang sesuai filter
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Ubah kata kunci pencarian atau catat pesanan baru
+                        sekarang.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingOrder(null);
+                          setOrderModalOpen(true);
+                        }}
+                        className="mt-4 inline-flex h-10 items-center gap-2 rounded-md bg-emerald-700 px-5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800"
+                      >
+                        <Plus className="h-4 w-4 stroke-[2.5]" />
+                        Catat Order Pertama
+                      </button>
+                    </>
+                  )}
                 </div>
               ) : (
                 <div className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white">
@@ -1298,8 +1780,6 @@ export default function App() {
           {activeTab === 'recap' && <DailyRecapView orders={groupedOrders} />}
 
           {activeTab === 'sheet' && <RawSheetTableView rows={orderRows} />}
-
-          {activeTab === 'deploy' && <GitHubPagesGuideView />}
         </main>
         </div>
       </div>
@@ -1310,7 +1790,8 @@ export default function App() {
         isOpen={orderModalOpen}
         editingOrder={editingOrder}
         nextOrderId={nextOrderId}
-        menuItems={menuCatalog}
+        menuItems={activeOrderMenuCatalog}
+        menuPrices={effectiveMenuPrices}
         customers={customerDirectory}
         onClose={() => {
           setOrderModalOpen(false);
@@ -1326,7 +1807,7 @@ export default function App() {
         accessToken={accessToken}
         currentConnection={sheetConnection}
         externalError={syncError}
-        onSignIn={handleSignIn}
+        onSignIn={user ? handleReconnectSheets : handleSignIn}
         onConnectSheet={handleConnectSheet}
         onCreateNewSheet={handleCreateNewSheet}
         onClose={() => setSheetSetupOpen(false)}
@@ -1335,7 +1816,7 @@ export default function App() {
       <InvoiceModal
         key={invoiceOrder ? `invoice-${invoiceOrder.id}` : 'invoice-none'}
         order={invoiceOrder}
-        menuPrices={menuPrices}
+        menuPrices={effectiveMenuPrices}
         paymentSettings={paymentSettings}
         onUpdateDefaultPrice={handleUpdateDefaultPrice}
         onOpenPriceSettings={() => setPriceSettingsOpen(true)}
@@ -1345,10 +1826,20 @@ export default function App() {
       <PriceSettingsModal
         key={`price-settings-${priceSettingsOpen}`}
         isOpen={priceSettingsOpen}
-        menuPrices={menuPrices}
+        hasSheetConnection={Boolean(sheetConnection)}
+        canSync={Boolean(accessToken)}
+        isReconnecting={isSigningIn}
+        onReconnectSheets={handleReconnectSheets}
+        priceSheetData={priceSheetData}
+        menuPrices={effectiveMenuPrices}
         paymentSettings={paymentSettings}
         knownMenuNames={menuCatalog.map((m) => m.name)}
-        onSave={handleSavePriceSettings}
+        onSaveLocalSettings={handleSavePriceSettings}
+        onCreatePriceSheet={handleCreatePriceSheetTab}
+        onAddPriceItem={handleAddPriceItem}
+        onUpdatePriceItem={handleUpdatePriceItem}
+        onTogglePriceItemActive={handleTogglePriceItemActive}
+        onDeletePriceItem={handleDeletePriceItem}
         onClose={() => setPriceSettingsOpen(false)}
       />
 
