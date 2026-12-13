@@ -1,0 +1,8 @@
+{
+  "name": "SippinSlow Order Ledger",
+  "description": "Web-based order recording and real-time Google Sheets sync dashboard for SippinSlow.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
