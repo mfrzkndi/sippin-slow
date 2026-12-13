@@ -1,5 +1,6 @@
 import {
   GroupedOrder,
+  InvoiceItemPayload,
   InvoicePayload,
   MenuPriceMap,
   PaymentSettings,
@@ -28,6 +29,23 @@ export const DEFAULT_MENU_PRICES: MenuPriceMap = {
   'BSS 250ML': 20000,
   'ES BATU': 2000,
 };
+
+const INVOICE_MENU_DICT = [
+  'ROASTED MILK TEA 250ML',
+  'ROASTED MILK TEA 1000ML',
+  'RICH CHOCO 250ML',
+  'RICH CHOCO 1000ML',
+  'AREN LATTE 250ML',
+  'AREN LATTE 1000ML',
+  'EARL GREY MILK TEA 250ML',
+  'EARL GREY MILK TEA 1000ML',
+  'BUTTERSCOTCH SEA SALT LATTE 250ML',
+  'BUTTERSCOTCH SEA SALT LATTE 1000ML',
+  'ES BATU',
+];
+
+const BASE62_ALPHABET =
+  '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 
 export const DEFAULT_PAYMENT_SETTINGS: PaymentSettings = {
   storeName: 'SippinSlow',
@@ -122,22 +140,189 @@ export function buildInvoicePayloadFromOrder(
   };
 }
 
-export function encodeInvoicePayload(payload: InvoicePayload): string {
-  const json = JSON.stringify(payload);
-  const bytes = new TextEncoder().encode(json);
-  let binary = '';
+function bytesToBase62(bytes: Uint8Array): string {
+  let num = 1n;
   for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
+    num = (num << 8n) | BigInt(bytes[i]);
   }
-  return btoa(binary)
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
+  let out = '';
+  while (num > 0n) {
+    const rem = Number(num % 62n);
+    out = BASE62_ALPHABET[rem] + out;
+    num = num / 62n;
+  }
+  return out;
+}
+
+function base62ToBytes(str: string): Uint8Array {
+  let num = 0n;
+  for (let i = 0; i < str.length; i++) {
+    const idx = BASE62_ALPHABET.indexOf(str[i]);
+    if (idx === -1) throw new Error('Invalid base62 character');
+    num = num * 62n + BigInt(idx);
+  }
+  const rawBytes: number[] = [];
+  while (num > 0n) {
+    rawBytes.push(Number(num & 0xffn));
+    num = num >> 8n;
+  }
+  rawBytes.reverse();
+  if (rawBytes.length === 0 || rawBytes[0] !== 1) {
+    throw new Error('Invalid sentinel byte');
+  }
+  return new Uint8Array(rawBytes.slice(1));
+}
+
+function compactTanggal(tanggal: string): string {
+  const m = tanggal.trim().match(/^(\d{2})\/(\d{2})\/20(\d{2})\s+(\d{2}):(\d{2})$/);
+  if (!m) return tanggal;
+  return `${m[1]}${m[2]}${m[3]}${m[4]}${m[5]}`;
+}
+
+function expandTanggal(compact: string): string {
+  const m = compact.match(/^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/);
+  if (!m) return compact;
+  return `${m[1]}/${m[2]}/20${m[3]} ${m[4]}:${m[5]}`;
+}
+
+export function encodeInvoicePayload(payload: InvoicePayload): string {
+  const flags =
+    (payload.showPrices ? 1 : 0) |
+    (payload.paymentStatus === 'LUNAS' ? 2 : 0);
+
+  const deliveryCode =
+    payload.delivery === 'Delivery'
+      ? 1
+      : payload.delivery === 'Ambil sendiri'
+        ? 0
+        : payload.delivery;
+
+  const compactItems = payload.items.map((item) => {
+    const dictIdx = INVOICE_MENU_DICT.indexOf(item.name.trim().toUpperCase());
+    const nameToken = dictIdx >= 0 ? dictIdx : item.name;
+    return item.unitPrice > 0
+      ? [nameToken, item.qty, item.unitPrice]
+      : [nameToken, item.qty];
+  });
+
+  const tuple: unknown[] = [
+    payload.id,
+    compactTanggal(payload.tanggal),
+    payload.customer,
+    payload.nomor_whatsapp,
+    payload.alamat === '-' ? '' : payload.alamat,
+    deliveryCode,
+    payload.notes === '-' ? '' : payload.notes,
+    payload.deliveryFee,
+    flags,
+    compactItems,
+  ];
+
+  const customStoreName =
+    payload.storeName !== DEFAULT_PAYMENT_SETTINGS.storeName
+      ? payload.storeName
+      : '';
+  const customTagline =
+    payload.storeTagline !== DEFAULT_PAYMENT_SETTINGS.storeTagline
+      ? payload.storeTagline
+      : '';
+
+  if (
+    customStoreName ||
+    customTagline ||
+    payload.storeWhatsapp ||
+    payload.bankInfo
+  ) {
+    tuple.push(
+      customStoreName,
+      customTagline,
+      payload.storeWhatsapp,
+      payload.bankInfo
+    );
+  }
+
+  const json = JSON.stringify(tuple);
+  const bytes = new TextEncoder().encode(json);
+  // Prefix '2' indicates compact Base62 tuple format (alphanumeric only, WhatsApp-safe).
+  return '2' + bytesToBase62(bytes);
 }
 
 export function decodeInvoicePayload(encoded: string): InvoicePayload | null {
   try {
-    const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+    const trimmed = encoded.trim();
+    if (!trimmed) return null;
+
+    if (trimmed.startsWith('2')) {
+      const bytes = base62ToBytes(trimmed.slice(1));
+      const json = new TextDecoder().decode(bytes);
+      const tuple = JSON.parse(json) as unknown[];
+      if (!Array.isArray(tuple) || tuple.length < 10) return null;
+
+      const id = Number(tuple[0]);
+      const tanggal = expandTanggal(String(tuple[1] ?? ''));
+      const customer = String(tuple[2] ?? '');
+      const nomor_whatsapp = String(tuple[3] ?? '');
+      const alamat = String(tuple[4] ?? '') || '-';
+      const deliveryRaw = tuple[5];
+      const delivery =
+        deliveryRaw === 1
+          ? 'Delivery'
+          : deliveryRaw === 0
+            ? 'Ambil sendiri'
+            : String(deliveryRaw ?? 'Ambil sendiri');
+      const notes = String(tuple[6] ?? '');
+      const deliveryFee = Number(tuple[7]) || 0;
+      const flags = Number(tuple[8]) || 0;
+      const showPrices = (flags & 1) === 1;
+      const paymentStatus: PaymentStatus =
+        (flags & 2) === 2 ? 'LUNAS' : 'BELUM_LUNAS';
+
+      const rawItems = Array.isArray(tuple[9]) ? tuple[9] : [];
+      const items: InvoiceItemPayload[] = rawItems.map((entry: unknown) => {
+        const arr = Array.isArray(entry) ? entry : [];
+        const nameToken = arr[0];
+        const name =
+          typeof nameToken === 'number' && INVOICE_MENU_DICT[nameToken]
+            ? INVOICE_MENU_DICT[nameToken]
+            : String(nameToken ?? '');
+        return {
+          name,
+          qty: Number(arr[1]) || 0,
+          unitPrice: Number(arr[2]) || 0,
+        };
+      });
+
+      const storeName =
+        String(tuple[10] ?? '') || DEFAULT_PAYMENT_SETTINGS.storeName;
+      const storeTagline =
+        String(tuple[11] ?? '') || DEFAULT_PAYMENT_SETTINGS.storeTagline;
+      const storeWhatsapp = String(tuple[12] ?? '');
+      const bankInfo = String(tuple[13] ?? '');
+
+      if (!id || items.length === 0) return null;
+
+      return {
+        v: 1,
+        id,
+        tanggal,
+        customer,
+        nomor_whatsapp,
+        alamat,
+        delivery,
+        notes,
+        items,
+        deliveryFee,
+        showPrices,
+        paymentStatus,
+        storeName,
+        storeTagline,
+        storeWhatsapp,
+        bankInfo,
+      };
+    }
+
+    // Backward-compatible v1 Base64URL decoder
+    const base64 = trimmed.replace(/-/g, '+').replace(/_/g, '/');
     const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
     const binary = atob(padded);
     const bytes = new Uint8Array(binary.length);
@@ -160,7 +345,7 @@ export function buildInvoiceShareUrl(payload: InvoicePayload): string {
   const url = new URL(window.location.href);
   url.search = '';
   url.hash = '';
-  url.searchParams.set('invoice', token);
+  url.searchParams.set('i', token);
   return url.toString();
 }
 

@@ -148,7 +148,10 @@ export default function App() {
   const [invoiceOrder, setInvoiceOrder] = useState<GroupedOrder | null>(null);
   const [priceSettingsOpen, setPriceSettingsOpen] = useState(false);
   const [publicInvoiceParam, setPublicInvoiceParam] = useState<string | null>(
-    () => new URLSearchParams(window.location.search).get('invoice')
+    () => {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('i') ?? params.get('invoice');
+    }
   );
 
   const rawSampleRowsRef = useRef<string[][]>([]);
@@ -622,6 +625,7 @@ export default function App() {
         payload={decoded}
         onGoToDashboard={() => {
           const url = new URL(window.location.href);
+          url.searchParams.delete('i');
           url.searchParams.delete('invoice');
           window.history.replaceState({}, '', url.toString());
           setPublicInvoiceParam(null);
