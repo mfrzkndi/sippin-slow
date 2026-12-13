@@ -258,7 +258,8 @@ export function decodeInvoicePayload(encoded: string): InvoicePayload | null {
       const tuple = JSON.parse(json) as unknown[];
       if (!Array.isArray(tuple) || tuple.length < 10) return null;
 
-      const id = Number(tuple[0]);
+      const id = Math.floor(Number(tuple[0]));
+      if (!Number.isFinite(id) || id <= 0) return null;
       const tanggal = expandTanggal(String(tuple[1] ?? ''));
       const customer = String(tuple[2] ?? '');
       const nomor_whatsapp = String(tuple[3] ?? '');
@@ -271,7 +272,9 @@ export function decodeInvoicePayload(encoded: string): InvoicePayload | null {
             ? 'Ambil sendiri'
             : String(deliveryRaw ?? 'Ambil sendiri');
       const notes = String(tuple[6] ?? '');
-      const deliveryFee = Number(tuple[7]) || 0;
+      const rawFee = Number(tuple[7]);
+      const deliveryFee =
+        Number.isFinite(rawFee) && rawFee > 0 ? rawFee : 0;
       const flags = Number(tuple[8]) || 0;
       const showPrices = (flags & 1) === 1;
       const paymentStatus: PaymentStatus =
@@ -285,10 +288,12 @@ export function decodeInvoicePayload(encoded: string): InvoicePayload | null {
           typeof nameToken === 'number' && INVOICE_MENU_DICT[nameToken]
             ? INVOICE_MENU_DICT[nameToken]
             : String(nameToken ?? '');
+        const rawQty = Number(arr[1]);
+        const rawPrice = Number(arr[2]);
         return {
           name,
-          qty: Number(arr[1]) || 0,
-          unitPrice: Number(arr[2]) || 0,
+          qty: Number.isFinite(rawQty) && rawQty > 0 ? rawQty : 0,
+          unitPrice: Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : 0,
         };
       });
 
@@ -299,7 +304,7 @@ export function decodeInvoicePayload(encoded: string): InvoicePayload | null {
       const storeWhatsapp = String(tuple[12] ?? '');
       const bankInfo = String(tuple[13] ?? '');
 
-      if (!id || items.length === 0) return null;
+      if (items.length === 0) return null;
 
       return {
         v: 1,

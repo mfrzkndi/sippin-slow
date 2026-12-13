@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   BarChart3,
@@ -9,6 +9,7 @@ import {
   ExternalLink,
   FileSpreadsheet,
   Globe,
+  Lock,
   LogOut,
   Menu,
   MessageCircle,
@@ -78,6 +79,7 @@ import { GitHubPagesGuideView } from './components/GitHubPagesGuideView';
 import { InvoiceModal } from './components/InvoiceModal';
 import { PriceSettingsModal } from './components/PriceSettingsModal';
 import { PublicInvoiceView } from './components/PublicInvoiceView';
+import { isAuthorizedAdminEmail } from './config/adminAccess';
 
 type ActiveTab = 'orders' | 'recap' | 'sheet' | 'deploy';
 type OrderFilter = 'active' | 'delivery' | 'pickup' | 'deleted';
@@ -110,8 +112,7 @@ export default function App() {
   // Data state
   const [orderRows, setOrderRows] = useState<OrderRow[]>([]);
   const [groupedOrders, setGroupedOrders] = useState<GroupedOrder[]>([]);
-  const [dataSource, setDataSource] = useState<'sample' | 'live'>('sample');
-  const [isLoadingData, setIsLoadingData] = useState(true);
+  const [isLoadingData, setIsLoadingData] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -154,48 +155,30 @@ export default function App() {
     }
   );
 
-  const rawSampleRowsRef = useRef<string[][]>([]);
-
-  // Load local CSV fallback on mount so workspace is immediately usable
-  useEffect(() => {
-    let cancelled = false;
-    const loadSampleCsv = async () => {
-      try {
-        const res = await fetch('./assets/aistudio/sippinslow_order_62e59825');
-        if (!res.ok) throw new Error('Gagal memuat data awal.');
-        const text = await res.text();
-        const parsedCsv = parseCsv(text);
-        rawSampleRowsRef.current = parsedCsv;
-        if (!cancelled) {
-          const parsed = parseSheetValues(parsedCsv);
-          setOrderRows((prev) => (prev.length === 0 ? parsed.orderRows : prev));
-          setGroupedOrders((prev) =>
-            prev.length === 0 ? parsed.groupedOrders : prev
-          );
-        }
-      } catch {
-        // Ignore if sample file missing
-      } finally {
-        if (!cancelled) setIsLoadingData(false);
-      }
-    };
-    loadSampleCsv();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Auth listener
+  // Auth listener with admin allowlist enforcement
   useEffect(() => {
     const unsubscribe = initAuth(
-      (authedUser, token) => {
+      async (authedUser, token) => {
+        if (!isAuthorizedAdminEmail(authedUser.email)) {
+          await logout();
+          setUser(null);
+          setAccessToken(null);
+          setOrderRows([]);
+          setGroupedOrders([]);
+          setAuthNotice(
+            `Akses ditolak: akun ${authedUser.email ?? ''} tidak terdaftar sebagai admin SippinSlow.`
+          );
+          return;
+        }
         setUser(authedUser);
         setAccessToken(token);
         setAuthNotice(null);
       },
-      (maybeUser) => {
-        setUser(maybeUser);
+      () => {
+        setUser(null);
         setAccessToken(null);
+        setOrderRows([]);
+        setGroupedOrders([]);
       }
     );
     return unsubscribe;
@@ -203,7 +186,10 @@ export default function App() {
 
   const syncFromLiveSheet = useCallback(
     async (conn: SheetConnection, token: string, silent = false) => {
-      if (!silent) setIsSyncing(true);
+      if (!silent) {
+        setIsSyncing(true);
+        setIsLoadingData(true);
+      }
       setSyncError(null);
       try {
         const values = await readSheetValues(
@@ -214,7 +200,6 @@ export default function App() {
         const parsed = parseSheetValues(values);
         setOrderRows(parsed.orderRows);
         setGroupedOrders(parsed.groupedOrders);
-        setDataSource('live');
         setLastSyncAt(new Date());
       } catch (err) {
         if (err instanceof SheetsApiError && err.status === 401) {
@@ -262,6 +247,18 @@ export default function App() {
     setAuthNotice(null);
     try {
       const result = await googleSignIn();
+      if (!isAuthorizedAdminEmail(result.user.email)) {
+        await logout();
+        setUser(null);
+        setAccessToken(null);
+        setOrderRows([]);
+        setGroupedOrders([]);
+        setAuthNotice(
+          `Akses ditolak: akun ${result.user.email ?? ''} tidak terdaftar sebagai admin SippinSlow.`
+        );
+        return;
+      }
+
       setUser(result.user);
       setAccessToken(result.accessToken);
       if (sheetConnection) {
@@ -284,10 +281,9 @@ export default function App() {
     await logout();
     setUser(null);
     setAccessToken(null);
-    setDataSource('sample');
-    const parsed = parseSheetValues(rawSampleRowsRef.current);
-    setOrderRows(parsed.orderRows);
-    setGroupedOrders(parsed.groupedOrders);
+    setOrderRows([]);
+    setGroupedOrders([]);
+    setLastSyncAt(null);
   };
 
   const handleConnectSheet = (conn: SheetConnection) => {
@@ -298,15 +294,17 @@ export default function App() {
     }
   };
 
-  const handleCreateNewSheet = async (
-    title: string,
-    seedHistoricalData: boolean
-  ) => {
-    if (!accessToken) throw new Error('Silakan masuk dengan Google terlebih dahulu.');
+  const handleCreateNewSheet = async (title: string, seedCsvText?: string) => {
+    if (!accessToken) {
+      throw new Error('Silakan masuk dengan Google terlebih dahulu.');
+    }
     const seedRows: (string | number)[][] = [];
-    if (seedHistoricalData && rawSampleRowsRef.current.length > 1) {
-      for (let i = 1; i < rawSampleRowsRef.current.length; i++) {
-        const r = rawSampleRowsRef.current[i];
+    if (seedCsvText) {
+      const parsedCsv = parseCsv(seedCsvText);
+      const startIdx =
+        parsedCsv[0]?.[0]?.trim().toLowerCase() === 'id' ? 1 : 0;
+      for (let i = startIdx; i < parsedCsv.length; i++) {
+        const r = parsedCsv[i];
         seedRows.push([
           Number(r[0]) || r[0] || '',
           r[1] ?? '',
@@ -408,6 +406,11 @@ export default function App() {
 
   // Mutation handlers (all wrapped in ConfirmActionModal!)
   const handleSubmitOrderDraft = (draft: OrderDraft) => {
+    if (!accessToken || !sheetConnection) {
+      setSheetSetupOpen(true);
+      return;
+    }
+
     const isEditing = Boolean(editingOrder && draft.id !== undefined);
     const targetId = isEditing ? (draft.id as number) : nextOrderId;
     const newRows = buildRowsFromDraft(targetId, draft);
@@ -422,100 +425,33 @@ export default function App() {
       ...(draft.notes ? [`Catatan: ${draft.notes}`] : []),
     ];
 
-    const isLive = Boolean(dataSource === 'live' && accessToken && sheetConnection);
-
     setPendingConfirm({
       title: isEditing
         ? `Perbarui Order #${targetId}?`
         : `Simpan Order Baru #${targetId}?`,
-      description: isLive
-        ? `Perubahan ini akan langsung ditulis ke Google Sheets "${sheetConnection?.spreadsheetTitle}" (tab "${sheetConnection?.sheetName}").`
-        : 'Mode pratinjau lokal: perubahan akan disimpan sementara di layar ini (hubungkan Google Sheets untuk menyimpan permanen).',
+      description: `Perubahan ini akan langsung ditulis ke Google Sheets "${sheetConnection.spreadsheetTitle}" (tab "${sheetConnection.sheetName}").`,
       confirmLabel: isEditing ? 'Ya, Perbarui Order' : 'Ya, Simpan Order',
       variant: 'primary',
       details: detailLines,
       onConfirm: async () => {
-        if (isLive && accessToken && sheetConnection) {
-          if (isEditing && editingOrder) {
-            await updateOrderInSheet(
-              accessToken,
-              sheetConnection.spreadsheetId,
-              sheetConnection.sheetName,
-              sheetConnection.sheetId,
-              editingOrder.rowNumbers,
-              newRows
-            );
-          } else {
-            await appendOrderRows(
-              accessToken,
-              sheetConnection.spreadsheetId,
-              sheetConnection.sheetName,
-              newRows
-            );
-          }
-          await syncFromLiveSheet(sheetConnection, accessToken);
+        if (isEditing && editingOrder) {
+          await updateOrderInSheet(
+            accessToken,
+            sheetConnection.spreadsheetId,
+            sheetConnection.sheetName,
+            sheetConnection.sheetId,
+            editingOrder.rowNumbers,
+            newRows
+          );
         } else {
-          // Local preview state update
-          const currentMaxRow =
-            orderRows.length > 0
-              ? Math.max(...orderRows.map((r) => r.rowNumber))
-              : 1;
-          let updatedRows: OrderRow[];
-          if (isEditing && editingOrder) {
-            const withoutEdited = orderRows.filter(
-              (r) => r.id !== editingOrder.id
-            );
-            const mappedNew: OrderRow[] = newRows.map((arr, idx) => ({
-              rowNumber: currentMaxRow + idx + 1,
-              id: Number(arr[0]),
-              tanggal: String(arr[1]),
-              nama_item: String(arr[2]),
-              qty: Number(arr[3]),
-              customer: String(arr[4]),
-              notes: String(arr[5]),
-              nomor_whatsapp: String(arr[6]),
-              alamat: String(arr[7]),
-              delivery: String(arr[8]),
-              isDeleted: String(arr[9]),
-            }));
-            updatedRows = [...withoutEdited, ...mappedNew];
-          } else {
-            const mappedNew: OrderRow[] = newRows.map((arr, idx) => ({
-              rowNumber: currentMaxRow + idx + 1,
-              id: Number(arr[0]),
-              tanggal: String(arr[1]),
-              nama_item: String(arr[2]),
-              qty: Number(arr[3]),
-              customer: String(arr[4]),
-              notes: String(arr[5]),
-              nomor_whatsapp: String(arr[6]),
-              alamat: String(arr[7]),
-              delivery: String(arr[8]),
-              isDeleted: String(arr[9]),
-            }));
-            updatedRows = [...orderRows, ...mappedNew];
-          }
-
-          const rawMatrix: string[][] = [
-            ['id', 'tanggal', 'nama_item', 'qty', 'customer', 'notes', 'nomor_whatsapp', 'alamat', 'delivery', 'isDeleted'],
-            ...updatedRows.map((r) => [
-              String(r.id),
-              r.tanggal,
-              r.nama_item,
-              String(r.qty),
-              r.customer,
-              r.notes,
-              r.nomor_whatsapp,
-              r.alamat,
-              r.delivery,
-              r.isDeleted,
-            ]),
-          ];
-          const parsed = parseSheetValues(rawMatrix);
-          setOrderRows(parsed.orderRows);
-          setGroupedOrders(parsed.groupedOrders);
+          await appendOrderRows(
+            accessToken,
+            sheetConnection.spreadsheetId,
+            sheetConnection.sheetName,
+            newRows
+          );
         }
-
+        await syncFromLiveSheet(sheetConnection, accessToken);
         setOrderModalOpen(false);
         setEditingOrder(null);
       },
@@ -523,16 +459,18 @@ export default function App() {
   };
 
   const handleToggleDeleteOrder = (order: GroupedOrder) => {
+    if (!accessToken || !sheetConnection) {
+      setSheetSetupOpen(true);
+      return;
+    }
+
     const nextDeleted = !order.isDeleted;
-    const isLive = Boolean(dataSource === 'live' && accessToken && sheetConnection);
 
     setPendingConfirm({
       title: nextDeleted
         ? `Tandai Order #${order.id} sebagai Dihapus?`
         : `Pulihkan Order #${order.id}?`,
-      description: isLive
-        ? `Kolom isDeleted pada ${order.rowNumbers.length} baris di Google Sheets "${sheetConnection?.spreadsheetTitle}" akan diubah menjadi ${nextDeleted ? '"1"' : 'kosong'}.`
-        : `Status isDeleted pada Order #${order.id} akan diubah di pratinjau lokal.`,
+      description: `Kolom isDeleted pada ${order.rowNumbers.length} baris di Google Sheets "${sheetConnection.spreadsheetTitle}" akan diubah menjadi ${nextDeleted ? '"1"' : 'kosong'}.`,
       confirmLabel: nextDeleted ? 'Ya, Hapus Order' : 'Ya, Pulihkan Order',
       variant: nextDeleted ? 'danger' : 'primary',
       details: [
@@ -542,38 +480,14 @@ export default function App() {
         ...order.items.map((i) => `• ${i.nama_item} x${i.qty}`),
       ],
       onConfirm: async () => {
-        if (isLive && accessToken && sheetConnection) {
-          await setOrderDeletedStatus(
-            accessToken,
-            sheetConnection.spreadsheetId,
-            sheetConnection.sheetName,
-            order.rowNumbers,
-            nextDeleted
-          );
-          await syncFromLiveSheet(sheetConnection, accessToken);
-        } else {
-          const updated = orderRows.map((r) =>
-            r.id === order.id ? { ...r, isDeleted: nextDeleted ? '1' : '' } : r
-          );
-          const rawMatrix: string[][] = [
-            ['id', 'tanggal', 'nama_item', 'qty', 'customer', 'notes', 'nomor_whatsapp', 'alamat', 'delivery', 'isDeleted'],
-            ...updated.map((r) => [
-              String(r.id),
-              r.tanggal,
-              r.nama_item,
-              String(r.qty),
-              r.customer,
-              r.notes,
-              r.nomor_whatsapp,
-              r.alamat,
-              r.delivery,
-              r.isDeleted,
-            ]),
-          ];
-          const parsed = parseSheetValues(rawMatrix);
-          setOrderRows(parsed.orderRows);
-          setGroupedOrders(parsed.groupedOrders);
-        }
+        await setOrderDeletedStatus(
+          accessToken,
+          sheetConnection.spreadsheetId,
+          sheetConnection.sheetName,
+          order.rowNumbers,
+          nextDeleted
+        );
+        await syncFromLiveSheet(sheetConnection, accessToken);
       },
     });
   };
@@ -620,19 +534,57 @@ export default function App() {
 
   if (publicInvoiceParam !== null) {
     const decoded = decodeInvoicePayload(publicInvoiceParam);
+    return <PublicInvoiceView payload={decoded} />;
+  }
+
+  const isAuthorizedSession = Boolean(
+    user && accessToken && isAuthorizedAdminEmail(user.email)
+  );
+
+  if (!isAuthorizedSession) {
     return (
-      <PublicInvoiceView
-        payload={decoded}
-        onGoToDashboard={() => {
-          const url = new URL(window.location.href);
-          url.searchParams.delete('i');
-          url.searchParams.delete('invoice');
-          window.history.replaceState({}, '', url.toString());
-          setPublicInvoiceParam(null);
-        }}
-      />
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4 text-slate-900">
+        <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-slate-900 text-white">
+              <Lock className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="font-display text-lg font-bold text-slate-900">
+                SippinSlow · Akses Admin
+              </h1>
+              <p className="text-xs text-slate-500">
+                Halaman pencatatan order terhubung Google Sheets
+              </p>
+            </div>
+          </div>
+
+          <p className="mt-5 text-xs leading-relaxed text-slate-600">
+            Halaman ini hanya dapat diakses oleh admin terdaftar dengan akun
+            Google yang memiliki hak akses ke spreadsheet pesanan SippinSlow.
+          </p>
+
+          <div className="mt-6">
+            <GoogleSignInButton
+              onClick={handleSignIn}
+              disabled={isSigningIn}
+              label={
+                isSigningIn ? 'Memverifikasi akun...' : 'Sign in with Google'
+              }
+            />
+          </div>
+
+          {authNotice && (
+            <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+              {authNotice}
+            </div>
+          )}
+        </div>
+      </div>
     );
   }
+
+  const hasConnectedSheet = Boolean(sheetConnection);
 
   return (
     <>
@@ -888,9 +840,9 @@ export default function App() {
           <div className="flex items-center gap-4 shrink-0">
             <div className="hidden items-center gap-2 text-xs text-slate-500 md:flex">
               <span>
-                {dataSource === 'live'
+                {hasConnectedSheet
                   ? 'Terhubung ke Google Sheets'
-                  : 'Pratinjau Data CSV'}
+                  : 'Spreadsheet Belum Dipilih'}
               </span>
               {lastSyncAt && (
                 <>
@@ -924,6 +876,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                if (!sheetConnection) {
+                  setSheetSetupOpen(true);
+                  return;
+                }
                 setEditingOrder(null);
                 setOrderModalOpen(true);
               }}
@@ -935,16 +891,15 @@ export default function App() {
           </div>
         </header>
 
-        {/* Connection / Sync Notice Banner when not yet live */}
-        {dataSource !== 'live' && (
+        {/* Connection / Sync Notice Banner when sheet not selected yet */}
+        {!hasConnectedSheet && (
           <div className="border-b border-slate-200 bg-slate-100/80 px-4 py-2.5 sm:px-8">
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-700">
               <div className="flex items-center gap-2">
                 <FileSpreadsheet className="h-4 w-4 text-slate-600 shrink-0" />
                 <span>
-                  Saat ini menampilkan data riwayat{' '}
-                  <strong>sippinslow_order</strong> (#6–#125). Masuk dengan
-                  Google dan hubungkan spreadsheet Anda untuk pembaruan
+                  Akun terverifikasi. Pilih atau hubungkan spreadsheet Google
+                  Sheets SippinSlow untuk menampilkan dan mencatat pesanan secara
                   real-time.
                 </span>
               </div>

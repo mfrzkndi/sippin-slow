@@ -24,6 +24,7 @@ jobs:
           node-version: 20
       - run: npm install --legacy-peer-deps
       - run: npm run build
+      - run: rm -rf ./dist/assets/aistudio
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist

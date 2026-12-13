@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FileSpreadsheet, Link2, PlusCircle, X } from 'lucide-react';
+import { FileSpreadsheet, Link2, PlusCircle, Upload, X } from 'lucide-react';
 import { SheetConnection } from '../types/order';
 import {
   extractSpreadsheetId,
@@ -15,7 +15,7 @@ interface SheetSetupModalProps {
   currentConnection: SheetConnection | null;
   onSignIn: () => void;
   onConnectSheet: (connection: SheetConnection) => void;
-  onCreateNewSheet: (title: string, seedHistoricalData: boolean) => Promise<void>;
+  onCreateNewSheet: (title: string, seedCsvText?: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -40,7 +40,8 @@ export const SheetSetupModal: React.FC<SheetSetupModalProps> = ({
     currentConnection?.sheetName ?? ''
   );
   const [newSheetTitle, setNewSheetTitle] = useState('SippinSlow Orders');
-  const [seedHistory, setSeedHistory] = useState(true);
+  const [csvSeedText, setCsvSeedText] = useState<string | undefined>(undefined);
+  const [csvFileName, setCsvFileName] = useState<string>('');
   const [isLoadingMeta, setIsLoadingMeta] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -88,12 +89,26 @@ export const SheetSetupModal: React.FC<SheetSetupModalProps> = ({
     onClose();
   };
 
+  const handleCsvFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+      setCsvSeedText(undefined);
+      setCsvFileName('');
+      return;
+    }
+    const text = await file.text();
+    setCsvSeedText(text);
+    setCsvFileName(file.name);
+  };
+
   const handleCreate = async () => {
     if (!newSheetTitle.trim()) return;
     setErrorMsg(null);
     setIsCreating(true);
     try {
-      await onCreateNewSheet(newSheetTitle.trim(), seedHistory);
+      await onCreateNewSheet(newSheetTitle.trim(), csvSeedText);
       onClose();
     } catch (err) {
       setErrorMsg(
@@ -235,9 +250,8 @@ export const SheetSetupModal: React.FC<SheetSetupModalProps> = ({
                   </h3>
                 </div>
                 <p className="mt-1 text-xs text-slate-600">
-                  Ingin memulai spreadsheet baru yang rapi? Buat file baru
-                  dengan struktur 10 kolom SippinSlow, opsional beserta data
-                  riwayat order #6–#125.
+                  Buat file baru dengan struktur 10 kolom SippinSlow, atau unggah
+                  file backup CSV dari perangkat Anda secara opsional.
                 </p>
 
                 <div className="mt-3 space-y-3">
@@ -248,15 +262,22 @@ export const SheetSetupModal: React.FC<SheetSetupModalProps> = ({
                     placeholder="Nama spreadsheet baru"
                     className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                   />
-                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+
+                  <label className="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-700 hover:bg-slate-100">
+                    <span className="flex items-center gap-2 truncate">
+                      <Upload className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                      {csvFileName
+                        ? `File CSV: ${csvFileName}`
+                        : 'Impor file CSV lokal (opsional)'}
+                    </span>
                     <input
-                      type="checkbox"
-                      checked={seedHistory}
-                      onChange={(e) => setSeedHistory(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-slate-900"
+                      type="file"
+                      accept=".csv,text/csv"
+                      onChange={handleCsvFileChange}
+                      className="hidden"
                     />
-                    Sertakan data riwayat order SippinSlow (#6 s.d. #125)
                   </label>
+
                   <button
                     type="button"
                     onClick={handleCreate}
