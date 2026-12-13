@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm ci
+      - run: npm install
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -53,14 +53,15 @@ export const GitHubPagesGuideView: React.FC = () => {
         <div className="flex items-center gap-2 text-slate-900">
           <Globe className="h-5 w-5" />
           <h2 className="text-lg font-semibold">
-            Panduan Deploy ke Domain GitHub Pages Anda
+            Panduan Deploy ke mfrzkndi.github.io/sippin-slow
           </h2>
         </div>
         <p className="mt-1 text-xs text-slate-600">
-          Aplikasi ini sudah dikonfigurasi tanpa server backend (100% static
-          SPA dengan relative path <code className="font-mono">base: &apos;./&apos;</code>)
-          sehingga siap langsung dijalankan di domain <code className="font-mono">*.github.io</code>{' '}
-          atau custom domain Anda.
+          Aplikasi ini belum otomatis ter-upload ke repositori GitHub Anda.
+          Unduh/export proyek ini (file workflow{' '}
+          <code className="font-mono">.github/workflows/deploy.yml</code> sudah
+          disertakan), lalu push ke repositori{' '}
+          <code className="font-mono">mfrzkndi/sippin-slow</code>.
         </p>
       </div>
 
@@ -70,9 +71,11 @@ export const GitHubPagesGuideView: React.FC = () => {
             01. Daftarkan Domain GitHub Pages di Firebase Authorized Domains
           </h3>
           <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-            Agar tombol <strong>Sign in with Google</strong> diizinkan ketika
-            dibuka dari domain GitHub Pages Anda, tambahkan domain tersebut di
-            Firebase Console proyek Anda (<span className="font-mono">{firebaseConfig.projectId}</span>):
+            Agar tombol <strong>Sign in with Google</strong> berfungsi saat
+            dibuka di{' '}
+            <span className="font-mono">https://mfrzkndi.github.io/sippin-slow/</span>,
+            tambahkan domain <span className="font-mono">mfrzkndi.github.io</span>{' '}
+            di Firebase Console proyek Anda (<span className="font-mono">{firebaseConfig.projectId}</span>):
           </p>
           <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-xs text-slate-700">
             <li>
@@ -85,21 +88,21 @@ export const GitHubPagesGuideView: React.FC = () => {
               <strong>Authorized domains</strong>.
             </li>
             <li>
-              Klik <strong>Add domain</strong> lalu masukkan domain Anda, misal{' '}
-              <span className="font-mono">username.github.io</span> (atau custom
-              domain GitHub Pages Anda).
+              Klik <strong>Add domain</strong> lalu masukkan{' '}
+              <span className="font-mono">mfrzkndi.github.io</span>.
             </li>
           </ol>
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white p-5">
           <h3 className="text-sm font-semibold text-slate-900">
-            02. Build &amp; Deploy Otomatis via GitHub Actions
+            02. Aktifkan GitHub Pages &amp; Push ke Branch main
           </h3>
           <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-            Aktifkan <strong>Settings → Pages → Source: GitHub Actions</strong>{' '}
-            pada repositori GitHub Anda, lalu simpan workflow berikut sebagai{' '}
-            <span className="font-mono">.github/workflows/deploy.yml</span>:
+            Di repositori <span className="font-mono">mfrzkndi/sippin-slow</span>,
+            buka <strong>Settings → Pages → Source</strong> lalu pilih{' '}
+            <strong>GitHub Actions</strong>. File workflow berikut sudah ada di
+            proyek ini (<span className="font-mono">.github/workflows/deploy.yml</span>):
           </p>
 
           <div className="relative mt-3 overflow-hidden rounded-md border border-slate-200 bg-slate-900">
