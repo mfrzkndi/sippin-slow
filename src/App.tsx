@@ -43,6 +43,7 @@ import {
 import {
   appendOrderRows,
   createSippinSlowSpreadsheet,
+  extractSpreadsheetId,
   fetchSpreadsheetMetadata,
   readSheetValues,
   setOrderDeletedStatus,
@@ -80,6 +81,10 @@ import { InvoiceModal } from './components/InvoiceModal';
 import { PriceSettingsModal } from './components/PriceSettingsModal';
 import { PublicInvoiceView } from './components/PublicInvoiceView';
 import { isAuthorizedAdminEmail } from './config/adminAccess';
+import {
+  DEFAULT_SHEET_TAB,
+  DEFAULT_SPREADSHEET_INPUT,
+} from './config/sheetConfig';
 
 type ActiveTab = 'orders' | 'recap' | 'sheet' | 'deploy';
 type OrderFilter = 'active' | 'delivery' | 'pickup' | 'deleted';
@@ -223,12 +228,45 @@ export default function App() {
     []
   );
 
-  // Trigger sync when both token and sheetConnection exist
+  const autoLoadDefaultSheet = useCallback(
+    async (token: string): Promise<boolean> => {
+      const defaultId = extractSpreadsheetId(DEFAULT_SPREADSHEET_INPUT);
+      if (!defaultId) return false;
+
+      setIsLoadingData(true);
+      setSyncError(null);
+      try {
+        const conn = await fetchSpreadsheetMetadata(
+          token,
+          defaultId,
+          DEFAULT_SHEET_TAB || undefined
+        );
+        setSheetConnection(conn);
+        localStorage.setItem(STORAGE_SHEET_KEY, JSON.stringify(conn));
+        await syncFromLiveSheet(conn, token);
+        return true;
+      } catch (err) {
+        setSyncError(
+          err instanceof Error
+            ? `Gagal memuat spreadsheet default secara otomatis: ${err.message}`
+            : 'Gagal memuat spreadsheet default secara otomatis.'
+        );
+        setIsLoadingData(false);
+        return false;
+      }
+    },
+    [syncFromLiveSheet]
+  );
+
+  // Trigger sync when both token and sheetConnection exist, or auto-load default sheet
   useEffect(() => {
-    if (accessToken && sheetConnection) {
+    if (!accessToken) return;
+    if (sheetConnection) {
       syncFromLiveSheet(sheetConnection, accessToken);
+    } else if (extractSpreadsheetId(DEFAULT_SPREADSHEET_INPUT)) {
+      autoLoadDefaultSheet(accessToken);
     }
-  }, [accessToken, sheetConnection, syncFromLiveSheet]);
+  }, [accessToken, sheetConnection, syncFromLiveSheet, autoLoadDefaultSheet]);
 
   // Real-time polling interval when connected
   useEffect(() => {
@@ -264,7 +302,10 @@ export default function App() {
       if (sheetConnection) {
         await syncFromLiveSheet(sheetConnection, result.accessToken);
       } else {
-        setSheetSetupOpen(true);
+        const loadedDefault = await autoLoadDefaultSheet(result.accessToken);
+        if (!loadedDefault) {
+          setSheetSetupOpen(true);
+        }
       }
     } catch (err) {
       setAuthNotice(

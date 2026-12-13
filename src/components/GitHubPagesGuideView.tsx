@@ -24,6 +24,9 @@ jobs:
           node-version: 20
       - run: npm install --legacy-peer-deps
       - run: npm run build
+        env:
+          sippinslow_order: \${{ secrets.sippinslow_order }}
+          VITE_DEFAULT_SPREADSHEET_ID: \${{ vars.VITE_DEFAULT_SPREADSHEET_ID }}
       - run: rm -rf ./dist/assets/aistudio
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -102,7 +105,10 @@ export const GitHubPagesGuideView: React.FC = () => {
           <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
             Di repositori <span className="font-mono">mfrzkndi/sippin-slow</span>,
             buka <strong>Settings → Pages → Source</strong> lalu pilih{' '}
-            <strong>GitHub Actions</strong>. File workflow berikut sudah ada di
+            <strong>GitHub Actions</strong>. Agar spreadsheet juga otomatis
+            ter-load di GitHub Pages, tambahkan secret{' '}
+            <span className="font-mono">sippinslow_order</span> berisi URL
+            Google Sheets di <strong>Settings → Secrets and variables → Actions → Repository secrets</strong>. File workflow berikut sudah ada di
             proyek ini (<span className="font-mono">.github/workflows/deploy.yml</span>):
           </p>
 

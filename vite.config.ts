@@ -2,11 +2,29 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, loadEnv} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({mode}) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const defaultSheetInput =
+    process.env.sippinslow_order ||
+    env.sippinslow_order ||
+    process.env.VITE_DEFAULT_SPREADSHEET_ID ||
+    env.VITE_DEFAULT_SPREADSHEET_ID ||
+    '';
+  const defaultSheetTab =
+    process.env.sippinslow_sheet_tab ||
+    env.sippinslow_sheet_tab ||
+    process.env.VITE_DEFAULT_SHEET_TAB ||
+    env.VITE_DEFAULT_SHEET_TAB ||
+    '';
+
   return {
     base: './',
+    define: {
+      __SIPPINSLOW_SHEET_INPUT__: JSON.stringify(defaultSheetInput),
+      __SIPPINSLOW_SHEET_TAB__: JSON.stringify(defaultSheetTab),
+    },
     plugins: [
       react(),
       tailwindcss(),
