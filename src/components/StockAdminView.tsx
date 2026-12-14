@@ -33,7 +33,7 @@ import {
   StockSheetData,
 } from '../types/order';
 import { STARTER_SIPPINSLOW_STOCK } from '../services/bookkeepingSheets';
-import { formatRupiah, getTodayIso } from '../utils/orderUtils';
+import { escapeCsvCell, formatRupiah, getTodayIso } from '../utils/orderUtils';
 
 interface StockAdminViewProps {
   bookkeepingConnection: BookkeepingConnection | null;
@@ -69,14 +69,6 @@ const ADMIN_STATUSES: AdminRecordStatus[] = [
   'Proses',
   'Selesai',
 ];
-
-function escapeCsvCell(val: string | number): string {
-  const s = String(val ?? '');
-  if (/[",\n]/.test(s)) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
-}
 
 export const StockAdminView: React.FC<StockAdminViewProps> = ({
   bookkeepingConnection,

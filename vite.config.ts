@@ -22,12 +22,19 @@ export default defineConfig(({mode}) => {
     process.env.VITE_DEFAULT_SHEET_TAB ||
     env.VITE_DEFAULT_SHEET_TAB ||
     '';
+  const adminEmailsInput =
+    process.env.VITE_ADMIN_EMAILS ||
+    env.VITE_ADMIN_EMAILS ||
+    process.env.ADMIN_EMAILS ||
+    env.ADMIN_EMAILS ||
+    '';
 
   return {
     base: './',
     define: {
       __SIPPINSLOW_SHEET_INPUT__: JSON.stringify(defaultSheetInput),
       __SIPPINSLOW_SHEET_TAB__: JSON.stringify(defaultSheetTab),
+      __SIPPINSLOW_ADMIN_EMAILS__: JSON.stringify(adminEmailsInput),
     },
     plugins: [
       react(),

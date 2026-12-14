@@ -213,3 +213,28 @@ export function probeStaticQrisUrl(forceRefresh = false): Promise<string | null>
   return staticQrisPromise;
 }
 
+export function sanitizeSafeImageSrc(src: string | null | undefined): string {
+  const trimmed = (src ?? '').trim();
+  if (!trimmed) return '';
+  if (
+    /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(
+      trimmed
+    )
+  ) {
+    return trimmed;
+  }
+  if (/^\.\/[A-Za-z0-9._/-]+$/.test(trimmed) && !trimmed.includes('..')) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    // Invalid URL
+  }
+  return '';
+}
+
+

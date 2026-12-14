@@ -122,7 +122,10 @@ import { PublicInvoiceView } from './components/PublicInvoiceView';
 import { AccountingView } from './components/AccountingView';
 import { StockAdminView } from './components/StockAdminView';
 import { BookkeepingSetupModal } from './components/BookkeepingSetupModal';
-import { isAuthorizedAdminEmail } from './config/adminAccess';
+import {
+  hasConfiguredAdminAllowlist,
+  isAuthorizedAdminEmail,
+} from './config/adminAccess';
 import {
   DEFAULT_SHEET_TAB,
   DEFAULT_SPREADSHEET_INPUT,
@@ -1648,6 +1651,14 @@ export default function App() {
           {authNotice && (
             <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
               {authNotice}
+            </div>
+          )}
+
+          {!hasConfiguredAdminAllowlist() && (
+            <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-800">
+              Daftar email admin (<code>VITE_ADMIN_EMAILS</code>) belum
+              disetel di Secrets. Akses data tetap terlindungi oleh izin akses
+              Google Sheets Anda.
             </div>
           )}
         </div>

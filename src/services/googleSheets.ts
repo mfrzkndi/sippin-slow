@@ -741,7 +741,7 @@ export async function appendPriceRow(
       spreadsheetId
     )}/values/${encodeURIComponent(
       range
-    )}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+    )}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
     token,
     {
       method: 'POST',
@@ -790,7 +790,7 @@ export async function updatePriceRow(
     {
       method: 'POST',
       body: JSON.stringify({
-        valueInputOption: 'USER_ENTERED',
+        valueInputOption: 'RAW',
         data: updates,
       }),
     }
@@ -813,7 +813,7 @@ export async function setPriceItemActiveStatus(
       spreadsheetId
     )}/values/${encodeURIComponent(
       `${quoted}!${colLetter}${rowNumber}`
-    )}?valueInputOption=USER_ENTERED`,
+    )}?valueInputOption=RAW`,
     token,
     {
       method: 'PUT',

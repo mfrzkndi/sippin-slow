@@ -10,6 +10,7 @@ import {
   generateQrisImageDataUrl,
   parseEmvQrisInfo,
   probeStaticQrisUrl,
+  sanitizeSafeImageSrc,
 } from '../utils/qrisUtils';
 
 interface InvoiceDocumentProps {
@@ -56,7 +57,9 @@ export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
     };
   }, [qrisImageDataUrl, payload.qrisPayload]);
 
-  const activeQrisSrc = qrisImageDataUrl || generatedQrisUrl || staticQrisUrl;
+  const activeQrisSrc = sanitizeSafeImageSrc(
+    qrisImageDataUrl || generatedQrisUrl || staticQrisUrl
+  );
   const qrisMeta = payload.qrisPayload
     ? parseEmvQrisInfo(payload.qrisPayload)
     : null;

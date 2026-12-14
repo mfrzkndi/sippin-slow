@@ -26,6 +26,8 @@ jobs:
       - run: npm run build
         env:
           SIPPINSLOW_ORDER: ${{ secrets.SIPPINSLOW_ORDER }}
+          VITE_ADMIN_EMAILS: ${{ secrets.VITE_ADMIN_EMAILS }}
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
       - run: rm -rf ./dist/assets/aistudio
       - uses: actions/upload-pages-artifact@v3
         with:

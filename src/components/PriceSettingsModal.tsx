@@ -25,6 +25,7 @@ import {
   parseEmvQrisInfo,
   probeStaticQrisUrl,
   processUploadedQrisImage,
+  sanitizeSafeImageSrc,
 } from '../utils/qrisUtils';
 
 type ModalTab = 'prices' | 'store';
@@ -1005,10 +1006,10 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                   </div>
                 )}
 
-                {settingsDraft.qrisImageDataUrl && (
+                {sanitizeSafeImageSrc(settingsDraft.qrisImageDataUrl) && (
                   <div className="flex flex-wrap items-start gap-4 border-t border-slate-200 pt-3">
                     <img
-                      src={settingsDraft.qrisImageDataUrl}
+                      src={sanitizeSafeImageSrc(settingsDraft.qrisImageDataUrl)}
                       alt="Pratinjau QRIS Toko"
                       className="h-36 w-auto rounded border border-slate-200 bg-white object-contain p-1"
                     />
@@ -1046,7 +1047,7 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                       )}
                       <div>
                         <a
-                          href={settingsDraft.qrisImageDataUrl}
+                          href={sanitizeSafeImageSrc(settingsDraft.qrisImageDataUrl)}
                           download="sippinslowQRIS.jpeg"
                           className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-[11px] font-medium text-slate-800 hover:bg-slate-100"
                         >

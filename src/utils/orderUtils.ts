@@ -361,3 +361,20 @@ export function formatReceiptText(order: GroupedOrder): string {
   }
   return lines.join('\n');
 }
+
+export function escapeCsvCell(
+  val: string | number | null | undefined
+): string {
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? String(val) : '';
+  }
+  const raw = String(val ?? '');
+  const isPlainNumber = /^-?\d+(?:\.\d+)?$/.test(raw.trim());
+  const neutralized =
+    !isPlainNumber && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\n\r]/.test(neutralized)) {
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  }
+  return neutralized;
+}
+

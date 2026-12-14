@@ -26,7 +26,7 @@ import {
   MenuPriceMap,
 } from '../types/order';
 import { getUnitPriceForItem } from '../utils/invoiceUtils';
-import { formatRupiah, getTodayIso } from '../utils/orderUtils';
+import { escapeCsvCell, formatRupiah, getTodayIso } from '../utils/orderUtils';
 
 interface AccountingViewProps {
   bookkeepingConnection: BookkeepingConnection | null;
@@ -94,14 +94,6 @@ function formatShortDate(dateIso: string): string {
   const parts = dateIso.split('-');
   if (parts.length !== 3) return dateIso;
   return `${parts[2]}/${parts[1]}`;
-}
-
-function escapeCsvCell(val: string | number): string {
-  const s = String(val ?? '');
-  if (/[",\n]/.test(s)) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
 }
 
 export const AccountingView: React.FC<AccountingViewProps> = ({

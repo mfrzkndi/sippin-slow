@@ -8,6 +8,7 @@ import {
   PaymentStatus,
 } from '../types/order';
 import { formatRupiah } from './orderUtils';
+import { sanitizeSafeImageSrc } from './qrisUtils';
 
 const STORAGE_PRICES_KEY = 'sippinslow_menu_prices_v1';
 const STORAGE_PAYMENT_KEY = 'sippinslow_payment_settings_v1';
@@ -80,6 +81,7 @@ export function loadPaymentSettings(): PaymentSettings {
     return {
       ...DEFAULT_PAYMENT_SETTINGS,
       ...parsed,
+      qrisImageDataUrl: sanitizeSafeImageSrc(parsed.qrisImageDataUrl),
       bankInfo: parsed.bankInfo?.trim()
         ? parsed.bankInfo
         : DEFAULT_PAYMENT_SETTINGS.bankInfo,
@@ -90,7 +92,13 @@ export function loadPaymentSettings(): PaymentSettings {
 }
 
 export function savePaymentSettings(settings: PaymentSettings): void {
-  localStorage.setItem(STORAGE_PAYMENT_KEY, JSON.stringify(settings));
+  localStorage.setItem(
+    STORAGE_PAYMENT_KEY,
+    JSON.stringify({
+      ...settings,
+      qrisImageDataUrl: sanitizeSafeImageSrc(settings.qrisImageDataUrl),
+    })
+  );
 }
 
 export function getUnitPriceForItem(

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Search } from 'lucide-react';
 import { OrderRow } from '../types/order';
+import { escapeCsvCell } from '../utils/orderUtils';
 
 interface RawSheetTableViewProps {
   rows: OrderRow[];
@@ -42,13 +43,6 @@ export const RawSheetTableView: React.FC<RawSheetTableViewProps> = ({
       'delivery',
       'isDeleted',
     ];
-    const escapeCell = (val: string | number) => {
-      const str = String(val ?? '');
-      if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-        return `"${str.replace(/"/g, '""')}"`;
-      }
-      return str;
-    };
     const csv = [
       headers.join(','),
       ...rows.map((r) =>
@@ -64,12 +58,12 @@ export const RawSheetTableView: React.FC<RawSheetTableViewProps> = ({
           r.delivery,
           r.isDeleted,
         ]
-          .map(escapeCell)
+          .map(escapeCsvCell)
           .join(',')
       ),
     ].join('\n');
 
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
