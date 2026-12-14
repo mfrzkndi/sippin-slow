@@ -429,7 +429,7 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                           id="new-price-item-harga"
                           type="number"
                           min={0}
-                          step={500}
+                          step={1}
                           value={newHarga}
                           onChange={(e) => setNewHarga(e.target.value)}
                           placeholder="18000"
@@ -448,7 +448,7 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                           id="new-price-item-hpp"
                           type="number"
                           min={0}
-                          step={500}
+                          step={1}
                           value={newHpp}
                           onChange={(e) => setNewHpp(e.target.value)}
                           placeholder="8500"
@@ -573,7 +573,7 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                                   <input
                                     type="number"
                                     min={0}
-                                    step={500}
+                                    step={1}
                                     value={editHarga}
                                     onChange={(e) => setEditHarga(e.target.value)}
                                     aria-label="Edit harga jual"
@@ -597,7 +597,7 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                                   <input
                                     type="number"
                                     min={0}
-                                    step={500}
+                                    step={1}
                                     value={editHpp}
                                     onChange={(e) => setEditHpp(e.target.value)}
                                     aria-label="Edit HPP"
@@ -764,7 +764,7 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                       <input
                         type="number"
                         min={0}
-                        step={500}
+                        step={1}
                         value={pricesDraft[name] ?? 0}
                         onChange={(e) =>
                           setPricesDraft((prev) => ({

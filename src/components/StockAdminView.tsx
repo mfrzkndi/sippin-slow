@@ -1346,7 +1346,7 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
                   <input
                     type="number"
                     min={0}
-                    step={100}
+                    step={1}
                     value={stHarga}
                     onChange={(e) => setStHarga(e.target.value)}
                     className="h-9 w-full rounded-md border border-slate-300 px-3 text-right font-mono text-slate-900"
@@ -1481,7 +1481,7 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
                     <input
                       type="number"
                       min={0}
-                      step={500}
+                      step={1}
                       value={mutBiaya}
                       onChange={(e) => setMutBiaya(e.target.value)}
                       className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-right font-mono text-slate-900"
@@ -1654,7 +1654,7 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
                   <input
                     type="number"
                     min={0}
-                    step={500}
+                    step={1}
                     value={adNominal}
                     onChange={(e) => setAdNominal(e.target.value)}
                     className="h-9 w-full rounded-md border border-slate-300 px-3 text-right font-mono text-slate-900"

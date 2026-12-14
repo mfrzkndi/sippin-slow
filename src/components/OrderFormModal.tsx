@@ -451,7 +451,7 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
                     id="order-fee"
                     type="number"
                     min={0}
-                    step={1000}
+                    step={1}
                     value={deliveryFee}
                     onChange={(e) =>
                       setDeliveryFee(Math.max(0, Number(e.target.value) || 0))

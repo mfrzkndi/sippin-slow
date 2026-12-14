@@ -1489,7 +1489,7 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                   <input
                     type="number"
                     min={0}
-                    step={500}
+                    step={1}
                     value={formNominal}
                     onChange={(e) => setFormNominal(e.target.value)}
                     placeholder="50000"

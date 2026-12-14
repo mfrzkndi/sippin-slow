@@ -272,7 +272,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                             <input
                               type="number"
                               min={0}
-                              step={1000}
+                              step={1}
                               value={currentVal}
                               onChange={(e) => {
                                 const nextPrice = Math.max(
