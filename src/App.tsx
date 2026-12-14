@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { User } from 'firebase/auth';
 import {
   BarChart3,
+  BookOpen,
+  Boxes,
   Check,
   ClipboardList,
   Copy,
@@ -23,6 +25,13 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AdminRecord,
+  AdminRecordDraft,
+  AdminRecordStatus,
+  BookkeepingBundle,
+  BookkeepingConnection,
+  FinanceDraft,
+  FinanceEntry,
   GroupedOrder,
   MenuPriceMap,
   OrderDraft,
@@ -33,6 +42,9 @@ import {
   PriceSheetData,
   PriceSheetItem,
   SheetConnection,
+  StockDraft,
+  StockItem,
+  StockMovementDraft,
 } from './types/order';
 import {
   clearAccessToken,
@@ -80,6 +92,24 @@ import {
   savePaymentSettings,
 } from './utils/invoiceUtils';
 import { probeStaticQrisUrl } from './utils/qrisUtils';
+import {
+  DEFAULT_BOOKKEEPING_TABS,
+  appendAdminRows,
+  appendFinanceRows,
+  appendStockLogRows,
+  appendStockRows,
+  createSeparateBookkeepingSpreadsheet,
+  deleteBookkeepingRow,
+  detectBookkeepingTabsInSheets,
+  ensureBookkeepingTabsInSpreadsheet,
+  hasAnyBookkeepingTab,
+  readBookkeepingBundle,
+  setAdminRecordStatus,
+  updateAdminRow,
+  updateFinanceRow,
+  updateStockQtyAndDate,
+  updateStockRow,
+} from './services/bookkeepingSheets';
 import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { ConfirmActionModal } from './components/ConfirmActionModal';
 import { OrderFormModal } from './components/OrderFormModal';
@@ -89,24 +119,36 @@ import { RawSheetTableView } from './components/RawSheetTableView';
 import { InvoiceModal } from './components/InvoiceModal';
 import { PriceSettingsModal } from './components/PriceSettingsModal';
 import { PublicInvoiceView } from './components/PublicInvoiceView';
+import { AccountingView } from './components/AccountingView';
+import { StockAdminView } from './components/StockAdminView';
+import { BookkeepingSetupModal } from './components/BookkeepingSetupModal';
 import { isAuthorizedAdminEmail } from './config/adminAccess';
 import {
   DEFAULT_SHEET_TAB,
   DEFAULT_SPREADSHEET_INPUT,
 } from './config/sheetConfig';
 
-type ActiveTab = 'orders' | 'recap' | 'sheet';
+type ActiveTab = 'orders' | 'recap' | 'accounting' | 'stock_admin' | 'sheet';
 type OrderFilter = 'active' | 'delivery' | 'pickup' | 'deleted';
 
 const STORAGE_SHEET_KEY = 'sippinslow_sheet_connection_v1';
+const STORAGE_BOOKKEEPING_KEY = 'sippinslow_bookkeeping_conn_v1';
 const STORAGE_POLL_KEY = 'sippinslow_poll_interval_v1';
 const STORAGE_KEEP_SIGNED_IN_KEY = 'sippinslow_keep_signed_in_v1';
 const SESSION_SNAPSHOT_KEY = 'sippinslow_tab_snapshot_v1';
+
+const EMPTY_BOOKKEEPING_BUNDLE: BookkeepingBundle = {
+  finance: null,
+  stock: null,
+  stockLog: null,
+  admin: null,
+};
 
 interface TabSnapshot {
   orderRows: OrderRow[];
   groupedOrders: GroupedOrder[];
   priceSheetData: PriceSheetData | null;
+  bookkeepingBundle: BookkeepingBundle | null;
   lastSyncIso: string | null;
 }
 
@@ -121,6 +163,7 @@ function loadTabSnapshot(): TabSnapshot | null {
         ? parsed.groupedOrders
         : [],
       priceSheetData: parsed.priceSheetData ?? null,
+      bookkeepingBundle: parsed.bookkeepingBundle ?? null,
       lastSyncIso:
         typeof parsed.lastSyncIso === 'string' ? parsed.lastSyncIso : null,
     };
@@ -176,11 +219,24 @@ export default function App() {
     }
   );
 
+  const [bookkeepingConnection, setBookkeepingConnection] =
+    useState<BookkeepingConnection | null>(() => {
+      try {
+        const raw = localStorage.getItem(STORAGE_BOOKKEEPING_KEY);
+        return raw ? (JSON.parse(raw) as BookkeepingConnection) : null;
+      } catch {
+        return null;
+      }
+    });
+
   // Data state
   const [orderRows, setOrderRows] = useState<OrderRow[]>([]);
   const [groupedOrders, setGroupedOrders] = useState<GroupedOrder[]>([]);
   const [priceSheetData, setPriceSheetData] = useState<PriceSheetData | null>(
     null
+  );
+  const [bookkeepingBundle, setBookkeepingBundle] = useState<BookkeepingBundle>(
+    EMPTY_BOOKKEEPING_BUNDLE
   );
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -205,6 +261,7 @@ export default function App() {
   const [orderModalOpen, setOrderModalOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<GroupedOrder | null>(null);
   const [sheetSetupOpen, setSheetSetupOpen] = useState(false);
+  const [bookkeepingSetupOpen, setBookkeepingSetupOpen] = useState(false);
   const [pendingConfirm, setPendingConfirm] =
     useState<PendingConfirmation | null>(null);
   const [copiedOrderId, setCopiedOrderId] = useState<number | null>(null);
@@ -248,6 +305,7 @@ export default function App() {
           setOrderRows([]);
           setGroupedOrders([]);
           setPriceSheetData(null);
+          setBookkeepingBundle(EMPTY_BOOKKEEPING_BUNDLE);
           setLastSyncAt(null);
           setAuthNotice(
             `Akses ditolak: akun ${authedUser.email ?? ''} tidak terdaftar sebagai admin SippinSlow.`
@@ -269,6 +327,7 @@ export default function App() {
           setOrderRows([]);
           setGroupedOrders([]);
           setPriceSheetData(null);
+          setBookkeepingBundle(EMPTY_BOOKKEEPING_BUNDLE);
           setLastSyncAt(null);
           setAuthNotice(
             `Akses ditolak: akun ${restoredUser.email ?? ''} tidak terdaftar sebagai admin SippinSlow.`
@@ -284,6 +343,9 @@ export default function App() {
           setOrderRows(snapshot.orderRows);
           setGroupedOrders(snapshot.groupedOrders);
           setPriceSheetData(snapshot.priceSheetData);
+          if (snapshot.bookkeepingBundle) {
+            setBookkeepingBundle(snapshot.bookkeepingBundle);
+          }
           setLastSyncAt(
             snapshot.lastSyncIso ? new Date(snapshot.lastSyncIso) : null
           );
@@ -297,12 +359,33 @@ export default function App() {
         setOrderRows([]);
         setGroupedOrders([]);
         setPriceSheetData(null);
+        setBookkeepingBundle(EMPTY_BOOKKEEPING_BUNDLE);
         setLastSyncAt(null);
         setIsAuthChecking(false);
       }
     );
     return unsubscribe;
   }, []);
+
+  const bookkeepingConnRef = useRef<BookkeepingConnection | null>(
+    bookkeepingConnection
+  );
+  useEffect(() => {
+    bookkeepingConnRef.current = bookkeepingConnection;
+  }, [bookkeepingConnection]);
+
+  const saveBookkeepingConnection = useCallback(
+    (conn: BookkeepingConnection | null) => {
+      bookkeepingConnRef.current = conn;
+      setBookkeepingConnection(conn);
+      if (conn) {
+        localStorage.setItem(STORAGE_BOOKKEEPING_KEY, JSON.stringify(conn));
+      } else {
+        localStorage.removeItem(STORAGE_BOOKKEEPING_KEY);
+      }
+    },
+    []
+  );
 
   const syncFromLiveSheet = useCallback(
     async (conn: SheetConnection, token: string, silent = false) => {
@@ -313,24 +396,56 @@ export default function App() {
       setSyncError(null);
       try {
         const priceTab = findPriceSheetTab(conn);
-        const [values, priceData] = await Promise.all([
+        let activeBkConn = bookkeepingConnRef.current;
+
+        if (!activeBkConn && hasAnyBookkeepingTab(conn.availableSheets)) {
+          const detected = detectBookkeepingTabsInSheets(conn.availableSheets);
+          activeBkConn = {
+            mode: 'same_sheet',
+            spreadsheetId: conn.spreadsheetId,
+            spreadsheetTitle: conn.spreadsheetTitle,
+            availableSheets: conn.availableSheets,
+            tabs: {
+              finance: detected.finance ?? DEFAULT_BOOKKEEPING_TABS.finance,
+              stock: detected.stock ?? DEFAULT_BOOKKEEPING_TABS.stock,
+              stockLog: detected.stockLog ?? DEFAULT_BOOKKEEPING_TABS.stockLog,
+              admin: detected.admin ?? DEFAULT_BOOKKEEPING_TABS.admin,
+            },
+          };
+          saveBookkeepingConnection(activeBkConn);
+        }
+
+        const [values, priceData, bkRes] = await Promise.all([
           readSheetValues(token, conn.spreadsheetId, conn.sheetName),
           priceTab
             ? readPriceSheet(token, conn.spreadsheetId, priceTab).catch(
                 () => null
               )
             : Promise.resolve(null),
+          activeBkConn
+            ? readBookkeepingBundle(token, activeBkConn).catch(() => null)
+            : Promise.resolve(null),
         ]);
         const parsed = parseSheetValues(values);
         const syncedAt = new Date();
+        const nextBkBundle = bkRes?.bundle ?? EMPTY_BOOKKEEPING_BUNDLE;
+
+        if (bkRes?.refreshedConnection) {
+          saveBookkeepingConnection(bkRes.refreshedConnection);
+        }
+
         setOrderRows(parsed.orderRows);
         setGroupedOrders(parsed.groupedOrders);
         setPriceSheetData(priceData);
+        if (activeBkConn) {
+          setBookkeepingBundle(nextBkBundle);
+        }
         setLastSyncAt(syncedAt);
         saveTabSnapshot({
           orderRows: parsed.orderRows,
           groupedOrders: parsed.groupedOrders,
           priceSheetData: priceData,
+          bookkeepingBundle: activeBkConn ? nextBkBundle : null,
           lastSyncIso: syncedAt.toISOString(),
         });
       } catch (err) {
@@ -352,7 +467,24 @@ export default function App() {
         setIsLoadingData(false);
       }
     },
-    []
+    [saveBookkeepingConnection]
+  );
+
+  const syncBookkeepingOnly = useCallback(
+    async (conn: BookkeepingConnection, token: string) => {
+      const res = await readBookkeepingBundle(token, conn);
+      saveBookkeepingConnection(res.refreshedConnection);
+      setBookkeepingBundle(res.bundle);
+      setLastSyncAt(new Date());
+      saveTabSnapshot({
+        orderRows,
+        groupedOrders,
+        priceSheetData,
+        bookkeepingBundle: res.bundle,
+        lastSyncIso: new Date().toISOString(),
+      });
+    },
+    [saveBookkeepingConnection, orderRows, groupedOrders, priceSheetData]
   );
 
   const autoLoadInFlightRef = useRef(false);
@@ -444,6 +576,7 @@ export default function App() {
         setOrderRows([]);
         setGroupedOrders([]);
         setPriceSheetData(null);
+        setBookkeepingBundle(EMPTY_BOOKKEEPING_BUNDLE);
         setLastSyncAt(null);
         setAuthNotice(
           `Akses ditolak: akun ${result.user.email ?? ''} tidak terdaftar sebagai admin SippinSlow.`
@@ -493,6 +626,7 @@ export default function App() {
         setOrderRows([]);
         setGroupedOrders([]);
         setPriceSheetData(null);
+        setBookkeepingBundle(EMPTY_BOOKKEEPING_BUNDLE);
         setLastSyncAt(null);
         throw new Error(
           `Akses ditolak: akun ${result.user.email ?? ''} tidak terdaftar sebagai admin SippinSlow.`
@@ -537,6 +671,7 @@ export default function App() {
     setOrderRows([]);
     setGroupedOrders([]);
     setPriceSheetData(null);
+    setBookkeepingBundle(EMPTY_BOOKKEEPING_BUNDLE);
     setLastSyncAt(null);
     setSyncError(null);
   };
@@ -979,9 +1114,470 @@ export default function App() {
     });
   };
 
+  const handleInitBookkeepingInCurrentSheet = async () => {
+    if (!sheetConnection) {
+      setSheetSetupOpen(true);
+      return;
+    }
+    const token = await ensureSheetsAccessToken();
+    const freshMeta = await fetchSpreadsheetMetadata(
+      token,
+      sheetConnection.spreadsheetId,
+      sheetConnection.sheetName
+    );
+    const bkConn = await ensureBookkeepingTabsInSpreadsheet(
+      token,
+      freshMeta.spreadsheetId,
+      freshMeta.spreadsheetTitle,
+      freshMeta.availableSheets,
+      'same_sheet'
+    );
+    const updatedOrderConn: SheetConnection = {
+      ...freshMeta,
+      availableSheets: bkConn.availableSheets,
+    };
+    setSheetConnection(updatedOrderConn);
+    localStorage.setItem(STORAGE_SHEET_KEY, JSON.stringify(updatedOrderConn));
+    saveBookkeepingConnection(bkConn);
+    await syncBookkeepingOnly(bkConn, token);
+  };
+
+  const handleCreateSeparateBookkeepingSpreadsheet = async (title: string) => {
+    const token = await ensureSheetsAccessToken();
+    const bkConn = await createSeparateBookkeepingSpreadsheet(token, title);
+    saveBookkeepingConnection(bkConn);
+    await syncBookkeepingOnly(bkConn, token);
+  };
+
+  const handleConnectExistingBookkeeping = async (spreadsheetId: string) => {
+    const token = await ensureSheetsAccessToken();
+    const meta = await fetchSpreadsheetMetadata(token, spreadsheetId);
+    const detected = detectBookkeepingTabsInSheets(meta.availableSheets);
+    const bkConn = await ensureBookkeepingTabsInSpreadsheet(
+      token,
+      meta.spreadsheetId,
+      meta.spreadsheetTitle,
+      meta.availableSheets,
+      'separate_spreadsheet',
+      {
+        finance: detected.finance ?? DEFAULT_BOOKKEEPING_TABS.finance,
+        stock: detected.stock ?? DEFAULT_BOOKKEEPING_TABS.stock,
+        stockLog: detected.stockLog ?? DEFAULT_BOOKKEEPING_TABS.stockLog,
+        admin: detected.admin ?? DEFAULT_BOOKKEEPING_TABS.admin,
+      }
+    );
+    saveBookkeepingConnection(bkConn);
+    await syncBookkeepingOnly(bkConn, token);
+  };
+
+  const handleAddFinanceEntries = (drafts: FinanceDraft[]) => {
+    const bkConn = bookkeepingConnection;
+    const fin = bookkeepingBundle.finance;
+    if (!bkConn || !fin || drafts.length === 0) return;
+    const nextId =
+      fin.entries.length > 0
+        ? Math.max(...fin.entries.map((e) => e.id)) + 1
+        : 1;
+    const totalNom = drafts.reduce((s, d) => s + d.nominal, 0);
+
+    setPendingConfirm({
+      title:
+        drafts.length === 1
+          ? `Simpan Transaksi ${drafts[0].tipe}: ${drafts[0].deskripsi}?`
+          : `Simpan ${drafts.length} Transaksi ke Buku Kas?`,
+      description: `Data akan ditulis ke tab "${fin.sheetName}" pada spreadsheet "${bkConn.spreadsheetTitle}".`,
+      confirmLabel: 'Ya, Simpan ke Buku Kas',
+      variant: 'primary',
+      details: [
+        ...drafts
+          .slice(0, 6)
+          .map((d) => `• [${d.tipe}] ${d.deskripsi} — ${formatRupiah(d.nominal)}`),
+        ...(drafts.length > 6
+          ? [`• ...dan ${drafts.length - 6} transaksi lainnya`]
+          : []),
+        `Total Nominal: ${formatRupiah(totalNom)}`,
+      ],
+      onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
+        await appendFinanceRows(
+          token,
+          bkConn.spreadsheetId,
+          fin.sheetName,
+          nextId,
+          drafts
+        );
+        await syncBookkeepingOnly(bkConn, token);
+      },
+    });
+  };
+
+  const handleUpdateFinanceEntry = (
+    entry: FinanceEntry,
+    draft: FinanceDraft
+  ) => {
+    const bkConn = bookkeepingConnection;
+    const fin = bookkeepingBundle.finance;
+    if (!bkConn || !fin) return;
+
+    setPendingConfirm({
+      title: `Perbarui Transaksi #${entry.id}?`,
+      description: `Baris ke-${entry.rowNumber} di tab "${fin.sheetName}" akan diperbarui.`,
+      confirmLabel: 'Ya, Perbarui',
+      variant: 'primary',
+      details: [
+        `Tipe: ${draft.tipe} · Kategori: ${draft.kategori}`,
+        `Deskripsi: ${draft.deskripsi}`,
+        `Nominal: ${formatRupiah(draft.nominal)}`,
+      ],
+      onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
+        await updateFinanceRow(
+          token,
+          bkConn.spreadsheetId,
+          fin.sheetName,
+          entry.rowNumber,
+          entry.id,
+          draft
+        );
+        await syncBookkeepingOnly(bkConn, token);
+      },
+    });
+  };
+
+  const handleDeleteFinanceEntry = (entry: FinanceEntry) => {
+    const bkConn = bookkeepingConnection;
+    const fin = bookkeepingBundle.finance;
+    if (!bkConn || !fin) return;
+
+    setPendingConfirm({
+      title: `Hapus Transaksi #${entry.id}?`,
+      description: `Baris ke-${entry.rowNumber} akan dihapus permanen dari tab "${fin.sheetName}".`,
+      confirmLabel: 'Ya, Hapus Transaksi',
+      variant: 'danger',
+      details: [
+        `${entry.tanggal} · [${entry.tipe}] ${entry.kategori}`,
+        `${entry.deskripsi} — ${formatRupiah(entry.nominal)}`,
+      ],
+      onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
+        await deleteBookkeepingRow(
+          token,
+          bkConn.spreadsheetId,
+          fin.sheetId,
+          entry.rowNumber
+        );
+        await syncBookkeepingOnly(bkConn, token);
+      },
+    });
+  };
+
+  const handleAddStockItems = (drafts: StockDraft[]) => {
+    const bkConn = bookkeepingConnection;
+    const stock = bookkeepingBundle.stock;
+    if (!bkConn || !stock || drafts.length === 0) return;
+    const nextId =
+      stock.items.length > 0
+        ? Math.max(...stock.items.map((i) => i.id)) + 1
+        : 1;
+
+    setPendingConfirm({
+      title:
+        drafts.length === 1
+          ? `Tambah Item Stok "${drafts[0].nama_item}"?`
+          : `Tambahkan ${drafts.length} Item Stok Awal?`,
+      description: `Data stok akan ditambahkan ke tab "${stock.sheetName}" di "${bkConn.spreadsheetTitle}".`,
+      confirmLabel: 'Ya, Tambahkan Stok',
+      variant: 'primary',
+      details: drafts
+        .slice(0, 7)
+        .map(
+          (d) =>
+            `• ${d.nama_item} (${d.stok_saat_ini} ${d.satuan}, min ${d.stok_minimum})`
+        ),
+      onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
+        await appendStockRows(
+          token,
+          bkConn.spreadsheetId,
+          stock.sheetName,
+          nextId,
+          drafts
+        );
+        await syncBookkeepingOnly(bkConn, token);
+      },
+    });
+  };
+
+  const handleUpdateStockItem = (item: StockItem, draft: StockDraft) => {
+    const bkConn = bookkeepingConnection;
+    const stock = bookkeepingBundle.stock;
+    if (!bkConn || !stock) return;
+
+    setPendingConfirm({
+      title: `Perbarui Stok "${item.nama_item}"?`,
+      description: `Baris ke-${item.rowNumber} di tab "${stock.sheetName}" akan diperbarui.`,
+      confirmLabel: 'Ya, Simpan Stok',
+      variant: 'primary',
+      details: [
+        `Nama: ${draft.nama_item}`,
+        `Stok: ${draft.stok_saat_ini} ${draft.satuan} (Min: ${draft.stok_minimum})`,
+        `Harga Beli: ${formatRupiah(draft.harga_beli_satuan)}`,
+      ],
+      onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
+        await updateStockRow(
+          token,
+          bkConn.spreadsheetId,
+          stock.sheetName,
+          item.rowNumber,
+          item.id,
+          draft
+        );
+        await syncBookkeepingOnly(bkConn, token);
+      },
+    });
+  };
+
+  const handleDeleteStockItem = (item: StockItem) => {
+    const bkConn = bookkeepingConnection;
+    const stock = bookkeepingBundle.stock;
+    if (!bkConn || !stock) return;
+
+    setPendingConfirm({
+      title: `Hapus Item Stok "${item.nama_item}"?`,
+      description: `Baris ke-${item.rowNumber} akan dihapus permanen dari tab "${stock.sheetName}".`,
+      confirmLabel: 'Ya, Hapus Item Stok',
+      variant: 'danger',
+      details: [
+        `Kode: ${item.kode || '-'} · Kategori: ${item.kategori}`,
+        `Stok tersisa: ${item.stok_saat_ini} ${item.satuan}`,
+      ],
+      onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
+        await deleteBookkeepingRow(
+          token,
+          bkConn.spreadsheetId,
+          stock.sheetId,
+          item.rowNumber
+        );
+        await syncBookkeepingOnly(bkConn, token);
+      },
+    });
+  };
+
+  const handleRecordStockMovement = (
+    item: StockItem,
+    draft: StockMovementDraft
+  ) => {
+    const bkConn = bookkeepingConnection;
+    const stock = bookkeepingBundle.stock;
+    const stockLog = bookkeepingBundle.stockLog;
+    const fin = bookkeepingBundle.finance;
+    if (!bkConn || !stock || !stockLog) return;
+
+    const nextLogId =
+      stockLog.movements.length > 0
+        ? Math.max(...stockLog.movements.map((m) => m.id)) + 1
+        : 1;
+    const nextFinId =
+      fin && fin.entries.length > 0
+        ? Math.max(...fin.entries.map((e) => e.id)) + 1
+        : 1;
+
+    setPendingConfirm({
+      title: `Catat Mutasi ${draft.tipe}: ${item.nama_item}?`,
+      description: `Stok di tab "${stock.sheetName}" akan diperbarui dan riwayat dicatat ke "${stockLog.sheetName}".`,
+      confirmLabel: 'Ya, Simpan Mutasi',
+      variant: 'primary',
+      details: [
+        `Stok awal: ${item.stok_saat_ini} ${item.satuan} -> Stok sesudah: ${draft.stok_sesudah} ${item.satuan}`,
+        ...(draft.total_biaya > 0
+          ? [`Total Biaya: ${formatRupiah(draft.total_biaya)}`]
+          : []),
+        ...(draft.recordExpense && fin
+          ? [
+              `Otomatis catat Pengeluaran (OUT) di tab "${fin.sheetName}" (${draft.akun_kas || 'Bank Jago'})`,
+            ]
+          : []),
+      ],
+      onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
+        await updateStockQtyAndDate(
+          token,
+          bkConn.spreadsheetId,
+          stock.sheetName,
+          item.rowNumber,
+          draft.stok_sesudah,
+          draft.tanggal
+        );
+        await appendStockLogRows(
+          token,
+          bkConn.spreadsheetId,
+          stockLog.sheetName,
+          nextLogId,
+          [draft]
+        );
+        if (draft.recordExpense && draft.total_biaya > 0 && fin) {
+          await appendFinanceRows(
+            token,
+            bkConn.spreadsheetId,
+            fin.sheetName,
+            nextFinId,
+            [
+              {
+                tanggal: draft.tanggal,
+                tipe: 'OUT',
+                kategori:
+                  item.kategori === 'Kemasan'
+                    ? 'Kemasan & Botol'
+                    : 'Belanja Bahan Baku',
+                deskripsi: `Beli Stok: ${item.nama_item} (+${draft.qty} ${item.satuan})`,
+                nominal: draft.total_biaya,
+                metode: draft.metode || 'Transfer Bank',
+                akun_kas: draft.akun_kas || 'Bank Jago',
+                ref_order_id: '',
+                catatan:
+                  draft.keterangan ||
+                  (item.supplier ? `Supplier: ${item.supplier}` : ''),
+              },
+            ]
+          );
+        }
+        await syncBookkeepingOnly(bkConn, token);
+      },
+    });
+  };
+
+  const handleAddAdminRecord = (draft: AdminRecordDraft) => {
+    const bkConn = bookkeepingConnection;
+    const admin = bookkeepingBundle.admin;
+    if (!bkConn || !admin) return;
+    const nextId =
+      admin.records.length > 0
+        ? Math.max(...admin.records.map((r) => r.id)) + 1
+        : 1;
+
+    setPendingConfirm({
+      title: `Simpan Agenda "${draft.judul}"?`,
+      description: `Agenda baru akan ditambahkan ke tab "${admin.sheetName}" di "${bkConn.spreadsheetTitle}".`,
+      confirmLabel: 'Ya, Simpan Agenda',
+      variant: 'primary',
+      details: [
+        `Jenis: ${draft.jenis} · Status: ${draft.status}`,
+        ...(draft.pihak_terkait ? [`Pihak: ${draft.pihak_terkait}`] : []),
+        ...(draft.nominal > 0
+          ? [`Nominal: ${formatRupiah(draft.nominal)}`]
+          : []),
+      ],
+      onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
+        await appendAdminRows(
+          token,
+          bkConn.spreadsheetId,
+          admin.sheetName,
+          nextId,
+          [draft]
+        );
+        await syncBookkeepingOnly(bkConn, token);
+      },
+    });
+  };
+
+  const handleUpdateAdminRecord = (
+    record: AdminRecord,
+    draft: AdminRecordDraft
+  ) => {
+    const bkConn = bookkeepingConnection;
+    const admin = bookkeepingBundle.admin;
+    if (!bkConn || !admin) return;
+
+    setPendingConfirm({
+      title: `Perbarui Agenda #${record.id}?`,
+      description: `Baris ke-${record.rowNumber} di tab "${admin.sheetName}" akan diperbarui.`,
+      confirmLabel: 'Ya, Simpan Perubahan',
+      variant: 'primary',
+      details: [
+        `Judul: ${draft.judul}`,
+        `Jenis: ${draft.jenis} · Status: ${draft.status}`,
+      ],
+      onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
+        await updateAdminRow(
+          token,
+          bkConn.spreadsheetId,
+          admin.sheetName,
+          record.rowNumber,
+          record.id,
+          draft
+        );
+        await syncBookkeepingOnly(bkConn, token);
+      },
+    });
+  };
+
+  const handleSetAdminStatus = async (
+    record: AdminRecord,
+    status: AdminRecordStatus
+  ) => {
+    const bkConn = bookkeepingConnection;
+    const admin = bookkeepingBundle.admin;
+    if (!bkConn || !admin) return;
+    setIsSyncing(true);
+    try {
+      const token = await ensureSheetsAccessToken();
+      await setAdminRecordStatus(
+        token,
+        bkConn.spreadsheetId,
+        admin.sheetName,
+        record.rowNumber,
+        status
+      );
+      await syncBookkeepingOnly(bkConn, token);
+    } catch (err) {
+      setSyncError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memperbarui status administrasi.'
+      );
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleDeleteAdminRecord = (record: AdminRecord) => {
+    const bkConn = bookkeepingConnection;
+    const admin = bookkeepingBundle.admin;
+    if (!bkConn || !admin) return;
+
+    setPendingConfirm({
+      title: `Hapus Agenda "${record.judul}"?`,
+      description: `Baris ke-${record.rowNumber} akan dihapus permanen dari tab "${admin.sheetName}".`,
+      confirmLabel: 'Ya, Hapus Agenda',
+      variant: 'danger',
+      details: [
+        `Jenis: ${record.jenis} · Tanggal: ${record.tanggal}`,
+        ...(record.nominal > 0
+          ? [`Nominal: ${formatRupiah(record.nominal)}`]
+          : []),
+      ],
+      onConfirm: async () => {
+        const token = await ensureSheetsAccessToken();
+        await deleteBookkeepingRow(
+          token,
+          bkConn.spreadsheetId,
+          admin.sheetId,
+          record.rowNumber
+        );
+        await syncBookkeepingOnly(bkConn, token);
+      },
+    });
+  };
+
   const tabTitles: Record<ActiveTab, string> = {
     orders: 'Pencatatan Pesanan',
     recap: 'Rekap Produksi',
+    accounting: 'Pembukuan & Keuangan',
+    stock_admin: 'Stok & Administrasi',
     sheet: 'Tabel Spreadsheet',
   };
 
@@ -1124,6 +1720,36 @@ export default function App() {
           >
             <BarChart3 className="h-4 w-4 shrink-0" />
             Rekap Produksi
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('accounting');
+              setMobileNavOpen(false);
+            }}
+            className={`flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors whitespace-nowrap ${
+              activeTab === 'accounting'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <BookOpen className="h-4 w-4 shrink-0" />
+            Keuangan (In &amp; Out)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('stock_admin');
+              setMobileNavOpen(false);
+            }}
+            className={`flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors whitespace-nowrap ${
+              activeTab === 'stock_admin'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <Boxes className="h-4 w-4 shrink-0" />
+            Stok &amp; Administrasi
           </button>
           <button
             type="button"
@@ -1800,6 +2426,42 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'accounting' && (
+            <AccountingView
+              bookkeepingConnection={bookkeepingConnection}
+              financeData={bookkeepingBundle.finance}
+              orders={groupedOrders}
+              menuPrices={effectiveMenuPrices}
+              hasAccessToken={Boolean(accessToken)}
+              isSyncing={isSyncing}
+              onOpenSetupModal={() => setBookkeepingSetupOpen(true)}
+              onQuickInitSameSheet={handleInitBookkeepingInCurrentSheet}
+              onAddFinanceEntries={handleAddFinanceEntries}
+              onUpdateFinanceEntry={handleUpdateFinanceEntry}
+              onDeleteFinanceEntry={handleDeleteFinanceEntry}
+            />
+          )}
+
+          {activeTab === 'stock_admin' && (
+            <StockAdminView
+              bookkeepingConnection={bookkeepingConnection}
+              stockData={bookkeepingBundle.stock}
+              stockLogData={bookkeepingBundle.stockLog}
+              adminData={bookkeepingBundle.admin}
+              hasAccessToken={Boolean(accessToken)}
+              onOpenSetupModal={() => setBookkeepingSetupOpen(true)}
+              onQuickInitSameSheet={handleInitBookkeepingInCurrentSheet}
+              onAddStockItems={handleAddStockItems}
+              onUpdateStockItem={handleUpdateStockItem}
+              onDeleteStockItem={handleDeleteStockItem}
+              onRecordStockMovement={handleRecordStockMovement}
+              onAddAdminRecord={handleAddAdminRecord}
+              onUpdateAdminRecord={handleUpdateAdminRecord}
+              onSetAdminStatus={handleSetAdminStatus}
+              onDeleteAdminRecord={handleDeleteAdminRecord}
+            />
+          )}
+
           {activeTab === 'sheet' && <RawSheetTableView rows={orderRows} />}
         </main>
         </div>
@@ -1832,6 +2494,19 @@ export default function App() {
         onConnectSheet={handleConnectSheet}
         onCreateNewSheet={handleCreateNewSheet}
         onClose={() => setSheetSetupOpen(false)}
+      />
+
+      <BookkeepingSetupModal
+        isOpen={bookkeepingSetupOpen}
+        orderSheetConnection={sheetConnection}
+        currentBookkeeping={bookkeepingConnection}
+        hasAccessToken={Boolean(accessToken)}
+        isSigningIn={isSigningIn}
+        onReconnectSheets={handleReconnectSheets}
+        onInitInCurrentSheet={handleInitBookkeepingInCurrentSheet}
+        onCreateSeparateSpreadsheet={handleCreateSeparateBookkeepingSpreadsheet}
+        onConnectExistingSpreadsheet={handleConnectExistingBookkeeping}
+        onClose={() => setBookkeepingSetupOpen(false)}
       />
 
       <InvoiceModal

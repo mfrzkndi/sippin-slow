@@ -159,3 +159,160 @@ export interface PriceItemDraft {
   rawRow?: (string | number | boolean)[];
 }
 
+export type FinanceType = 'IN' | 'OUT';
+
+export interface FinanceEntry {
+  rowNumber: number;
+  id: number;
+  tanggal: string; // YYYY-MM-DD
+  tipe: FinanceType;
+  kategori: string;
+  deskripsi: string;
+  nominal: number;
+  metode: string;
+  akun_kas: string;
+  ref_order_id: string;
+  catatan: string;
+}
+
+export interface FinanceDraft {
+  id?: number;
+  tanggal: string;
+  tipe: FinanceType;
+  kategori: string;
+  deskripsi: string;
+  nominal: number;
+  metode: string;
+  akun_kas: string;
+  ref_order_id: string;
+  catatan: string;
+}
+
+export interface FinanceSheetData {
+  sheetName: string;
+  sheetId: number;
+  entries: FinanceEntry[];
+}
+
+export interface StockItem {
+  rowNumber: number;
+  id: number;
+  kode: string;
+  nama_item: string;
+  kategori: string;
+  satuan: string;
+  stok_saat_ini: number;
+  stok_minimum: number;
+  harga_beli_satuan: number;
+  supplier: string;
+  update_terakhir: string;
+}
+
+export interface StockDraft {
+  id?: number;
+  kode: string;
+  nama_item: string;
+  kategori: string;
+  satuan: string;
+  stok_saat_ini: number;
+  stok_minimum: number;
+  harga_beli_satuan: number;
+  supplier: string;
+  update_terakhir?: string;
+}
+
+export interface StockSheetData {
+  sheetName: string;
+  sheetId: number;
+  items: StockItem[];
+}
+
+export type StockMovementType = 'MASUK' | 'KELUAR' | 'OPNAME';
+
+export interface StockMovement {
+  rowNumber: number;
+  id: number;
+  tanggal: string; // YYYY-MM-DD
+  stok_id: number;
+  nama_item: string;
+  tipe: StockMovementType;
+  qty: number;
+  stok_sesudah: number;
+  total_biaya: number;
+  keterangan: string;
+}
+
+export interface StockMovementDraft {
+  tanggal: string;
+  stok_id: number;
+  nama_item: string;
+  tipe: StockMovementType;
+  qty: number;
+  stok_sesudah: number;
+  total_biaya: number;
+  keterangan: string;
+  recordExpense?: boolean;
+  akun_kas?: string;
+  metode?: string;
+}
+
+export interface StockMovementSheetData {
+  sheetName: string;
+  sheetId: number;
+  movements: StockMovement[];
+}
+
+export type AdminRecordStatus = 'Belum Selesai' | 'Proses' | 'Selesai';
+
+export interface AdminRecord {
+  rowNumber: number;
+  id: number;
+  tanggal: string;
+  jenis: string;
+  judul: string;
+  pihak_terkait: string;
+  nominal: number;
+  jatuh_tempo: string;
+  status: AdminRecordStatus;
+  catatan: string;
+}
+
+export interface AdminRecordDraft {
+  id?: number;
+  tanggal: string;
+  jenis: string;
+  judul: string;
+  pihak_terkait: string;
+  nominal: number;
+  jatuh_tempo: string;
+  status: AdminRecordStatus;
+  catatan: string;
+}
+
+export interface AdminSheetData {
+  sheetName: string;
+  sheetId: number;
+  records: AdminRecord[];
+}
+
+export interface BookkeepingTabsConfig {
+  finance: string;
+  stock: string;
+  stockLog: string;
+  admin: string;
+}
+
+export interface BookkeepingConnection {
+  mode: 'same_sheet' | 'separate_spreadsheet';
+  spreadsheetId: string;
+  spreadsheetTitle: string;
+  availableSheets: SheetTabInfo[];
+  tabs: BookkeepingTabsConfig;
+}
+
+export interface BookkeepingBundle {
+  finance: FinanceSheetData | null;
+  stock: StockSheetData | null;
+  stockLog: StockMovementSheetData | null;
+  admin: AdminSheetData | null;
+}
