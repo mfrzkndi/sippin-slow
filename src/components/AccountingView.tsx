@@ -739,9 +739,6 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                 <h3 className="text-sm font-semibold text-slate-900">
                   Grafik Arus Kas Harian (In &amp; Out)
                 </h3>
-                <p className="text-[11px] text-slate-500">
-                  Perbandingan uang masuk dan keluar per tanggal
-                </p>
               </div>
               <div className="flex items-center gap-4 text-[11px] text-slate-600">
                 <span className="inline-flex items-center gap-1.5">
@@ -1098,10 +1095,6 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
               <h3 className="text-sm font-semibold text-slate-900">
                 Laporan Laba Rugi &amp; Arus Kas per Kategori
               </h3>
-              <p className="text-[11px] text-slate-500">
-                Berdasarkan transaksi masuk (In) &amp; keluar (Out) pada rentang
-                tanggal terpilih
-              </p>
             </div>
             <div className="divide-y divide-slate-100 text-xs">
               <div className="px-5 py-3">
@@ -1188,9 +1181,6 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
               <h3 className="text-sm font-semibold text-slate-900">
                 Rekonsiliasi Penjualan Order vs Buku Kas
               </h3>
-              <p className="text-[11px] text-slate-500">
-                Memastikan seluruh tagihan order masuk ke pembukuan
-              </p>
             </div>
             <div className="space-y-3 p-5 text-xs">
               <div className="flex items-center justify-between">
@@ -1240,10 +1230,6 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
               <h3 className="text-sm font-semibold text-slate-900">
                 Tarik Pemasukan Otomatis dari Daftar Order
               </h3>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Menampilkan pesanan aktif yang nomor order-nya belum tercatat di
-                tab <strong>{financeData.sheetName}</strong> agar tidak dobel.
-              </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <select

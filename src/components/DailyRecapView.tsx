@@ -517,10 +517,6 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
           <h2 className="text-lg font-semibold text-slate-900">
             Rekap Produksi &amp; Penjualan
           </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Seluruh metrik, grafik, omzet, dan laba bersih dihitung dari pesanan
-            aktif (tidak termasuk Es Batu &amp; Delivery Fee @1)
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -651,9 +647,6 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
               <h3 className="text-sm font-semibold text-slate-900">
                 Grafik Penjualan Harian
               </h3>
-              <p className="text-[11px] text-slate-500">
-                Perbandingan estimasi omzet dan laba bersih per tanggal
-              </p>
             </div>
             <div className="flex items-center gap-4 text-[11px] text-slate-600">
               <span className="inline-flex items-center gap-1.5">
@@ -830,9 +823,6 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
               <h3 className="text-sm font-semibold text-slate-900">
                 Item Terlaris
               </h3>
-              <p className="text-[11px] text-slate-500">
-                Peringkat produk minuman (excl. Es Batu)
-              </p>
             </div>
             <div className="flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
               <button
@@ -914,10 +904,6 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
             <h3 className="text-sm font-semibold text-slate-900">
               Grafik Trend Harian
             </h3>
-            <p className="text-[11px] text-slate-500">
-              Pilih kategori metrik dan filter item tertentu untuk memantau
-              performa harian
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">

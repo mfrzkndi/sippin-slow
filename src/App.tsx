@@ -1719,7 +1719,7 @@ export default function App() {
             }`}
           >
             <BarChart3 className="h-4 w-4 shrink-0" />
-            Rekap Produksi
+            Dashboard
           </button>
           <button
             type="button"
@@ -1734,7 +1734,7 @@ export default function App() {
             }`}
           >
             <BookOpen className="h-4 w-4 shrink-0" />
-            Keuangan (In &amp; Out)
+            Keuangan
           </button>
           <button
             type="button"

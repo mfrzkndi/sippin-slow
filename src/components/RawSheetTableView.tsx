@@ -85,10 +85,6 @@ export const RawSheetTableView: React.FC<RawSheetTableViewProps> = ({
           <h2 className="text-lg font-semibold text-slate-900">
             Tabel Data Mentah Spreadsheet
           </h2>
-          <p className="text-xs text-slate-500">
-            Menampilkan 10 kolom persis seperti struktur baris di Google Sheets
-            ({rows.length} baris)
-          </p>
         </div>
 
         <button
@@ -119,7 +115,7 @@ export const RawSheetTableView: React.FC<RawSheetTableViewProps> = ({
             onChange={(e) => setShowDeletedOnly(e.target.checked)}
             className="h-3.5 w-3.5 rounded border-slate-300"
           />
-          Hanya baris isDeleted = 1
+          Hanya Data Terhapus
         </label>
       </div>
 
