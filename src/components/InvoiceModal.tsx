@@ -46,7 +46,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const [paymentStatus, setPaymentStatus] =
     useState<PaymentStatus>('BELUM_LUNAS');
   const [showPrices, setShowPrices] = useState(true);
-  const [includeQrisInLink, setIncludeQrisInLink] = useState(!hasStaticQris);
+  const [includeQrisInLink, setIncludeQrisInLink] = useState(
+    !(hasStaticQris || (paymentSettings.preferStaticQris ?? true))
+  );
   const [overridePrices, setOverridePrices] = useState<Record<string, number>>(
     {}
   );

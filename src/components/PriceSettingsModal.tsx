@@ -963,25 +963,41 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                       </div>
                       <p className="text-[11px] leading-relaxed text-emerald-900/80">
                         Foto QRIS otomatis tampil di invoice pelanggan dan tidak
-                        perlu disematkan ke URL sehingga link invoice jauh lebih
-                        pendek.
+                        disematkan ke URL sehingga link invoice tetap pendek.
                       </p>
                     </div>
                   </div>
                 ) : (
                   <div className="rounded-md border border-slate-200 bg-white px-3 py-2 text-[11px] leading-relaxed text-slate-600">
-                    Agar link invoice lebih pendek, simpan foto QRIS Anda di
-                    repository GitHub pada folder{' '}
+                    Simpan foto QRIS Anda di repository GitHub pada folder{' '}
                     <span className="font-mono font-semibold text-slate-800">
-                      public/qris.png
+                      public/sippinslowQRIS.jpeg
                     </span>{' '}
                     atau{' '}
                     <span className="font-mono font-semibold text-slate-800">
-                      public/qris.jpg
+                      public/qris.png
                     </span>{' '}
-                    lalu push.
+                    lalu push agar tampil otomatis di invoice pelanggan.
                   </div>
                 )}
+
+                <label className="flex cursor-pointer items-center gap-2 text-[11px] font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={settingsDraft.preferStaticQris ?? true}
+                    onChange={(e) =>
+                      setSettingsDraft((s) => ({
+                        ...s,
+                        preferStaticQris: e.target.checked,
+                      }))
+                    }
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+                  />
+                  <span>
+                    Gunakan QRIS dari aset GitHub saja (jangan sematkan kode QRIS
+                    ke link agar URL lebih pendek)
+                  </span>
+                </label>
 
                 {qrisUploadError && (
                   <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
@@ -1013,7 +1029,7 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                           <p className="text-[11px] leading-relaxed text-slate-600">
                             {staticQrisUrl
                               ? 'Aset GitHub sudah aktif; foto lokal ini hanya dipakai untuk pratinjau di perangkat ini.'
-                              : 'Simpan foto ini ke folder public/qris.jpg di GitHub agar link invoice bisa otomatis lebih pendek.'}
+                              : 'Foto lokal dipakai di perangkat ini; pastikan public/sippinslowQRIS.jpeg sudah di-push ke GitHub agar tampil ke pelanggan.'}
                           </p>
                         </>
                       ) : (
@@ -1024,18 +1040,18 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                           <p className="text-[11px] leading-relaxed text-slate-600">
                             {staticQrisUrl
                               ? 'Aset GitHub sudah aktif untuk pelanggan.'
-                              : 'Unduh file di bawah lalu simpan sebagai public/qris.jpg di GitHub agar tampil juga di halaman invoice pelanggan.'}
+                              : 'Unduh file di bawah lalu simpan ke folder public/ di GitHub agar tampil juga di halaman invoice pelanggan.'}
                           </p>
                         </>
                       )}
                       <div>
                         <a
                           href={settingsDraft.qrisImageDataUrl}
-                          download="qris.jpg"
+                          download="sippinslowQRIS.jpeg"
                           className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-[11px] font-medium text-slate-800 hover:bg-slate-100"
                         >
                           <Download className="h-3.5 w-3.5" />
-                          Download qris.jpg untuk GitHub
+                          Download sippinslowQRIS.jpeg
                         </a>
                       </div>
                     </div>

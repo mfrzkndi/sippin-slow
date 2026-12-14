@@ -279,12 +279,6 @@ export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
                       {payload.bankInfo.trim()}
                     </p>
                   )}
-                  {activeQrisSrc && (
-                    <p className="mt-2 text-[11px] text-slate-500">
-                      Atau scan kode QRIS di samping menggunakan aplikasi
-                      m-Banking maupun e-Wallet apa saja.
-                    </p>
-                  )}
                 </div>
 
                 {activeQrisSrc && (

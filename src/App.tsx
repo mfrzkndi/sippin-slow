@@ -801,11 +801,13 @@ export default function App() {
   };
 
   const handleCopyCaptionWithLink = async (order: GroupedOrder) => {
+    const skipQrisInUrl =
+      hasStaticQris || (paymentSettings.preferStaticQris ?? true);
     const payload = buildInvoicePayloadFromOrder(
       order,
       effectiveMenuPrices,
       paymentSettings,
-      { includeQris: !hasStaticQris }
+      { includeQris: !skipQrisInUrl }
     );
     const url = buildInvoiceShareUrl(payload);
     const caption = buildInvoiceCaption(payload, url);
@@ -1835,7 +1837,7 @@ export default function App() {
       <InvoiceModal
         key={
           invoiceOrder
-            ? `invoice-${invoiceOrder.id}-${hasStaticQris}`
+            ? `invoice-${invoiceOrder.id}-${hasStaticQris}-${paymentSettings.preferStaticQris ?? true}`
             : 'invoice-none'
         }
         order={invoiceOrder}

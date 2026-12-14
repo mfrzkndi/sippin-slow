@@ -178,6 +178,10 @@ export async function generateQrisImageDataUrl(payload: string): Promise<string>
 }
 
 export const STATIC_QRIS_CANDIDATES = [
+  './sippinslowQRIS.jpeg',
+  './sippinslowQRIS.jpg',
+  './sippinslowQRIS.png',
+  './sippinslowQRIS.webp',
   './qris.png',
   './qris.jpg',
   './qris.jpeg',

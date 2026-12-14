@@ -92,6 +92,7 @@ export interface PaymentSettings {
   bankInfo: string;
   qrisImageDataUrl?: string;
   qrisPayload?: string;
+  preferStaticQris?: boolean;
 }
 
 export interface InvoiceItemPayload {

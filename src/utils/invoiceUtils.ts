@@ -55,6 +55,7 @@ export const DEFAULT_PAYMENT_SETTINGS: PaymentSettings = {
   bankInfo: 'Transfer Bank Jago 103951912025 a.n. Rizka Ayu Prastiwi',
   qrisImageDataUrl: '',
   qrisPayload: '',
+  preferStaticQris: true,
 };
 
 export function loadMenuPrices(): MenuPriceMap {
@@ -117,7 +118,8 @@ export function buildInvoicePayloadFromOrder(
 ): InvoicePayload {
   const showPrices = options?.showPrices ?? true;
   const paymentStatus = options?.paymentStatus ?? 'BELUM_LUNAS';
-  const includeQris = options?.includeQris ?? true;
+  const includeQris =
+    options?.includeQris ?? !paymentSettings.preferStaticQris;
 
   return {
     v: 1,
