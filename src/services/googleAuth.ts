@@ -16,77 +16,25 @@ export const SHEETS_SCOPES = ['https://www.googleapis.com/auth/spreadsheets'];
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 
-interface GisTokenResponse {
-  access_token?: string;
-  expires_in?: number | string;
-  error?: string;
-  error_description?: string;
-}
-
-interface GisClientError {
-  type?: string;
-  message?: string;
-}
-
-interface GisTokenClient {
-  requestAccessToken: (overrideConfig?: {
-    prompt?: string;
-    hint?: string;
-  }) => void;
-}
-
-interface GoogleAccountsOAuth2 {
-  initTokenClient: (config: {
-    client_id: string;
-    scope: string;
-    prompt?: string;
-    hint?: string;
-    callback: (response: GisTokenResponse) => void;
-    error_callback?: (err: GisClientError) => void;
-  }) => GisTokenClient;
-}
-
-declare global {
-  interface Window {
-    google?: {
-      accounts?: {
-        oauth2?: GoogleAccountsOAuth2;
-      };
-    };
-  }
-}
-
-export type GisErrorCode =
-  | 'popup_failed_to_open'
-  | 'popup_closed'
-  | 'interaction_required'
-  | 'access_denied'
-  | 'missing_client_id'
-  | 'gis_unavailable'
-  | 'timeout'
-  | 'unknown';
-
-export class GisTokenError extends Error {
-  code: GisErrorCode;
-  constructor(code: GisErrorCode, message: string) {
-    super(message);
-    this.code = code;
-  }
-}
-
-function createGoogleProvider(loginHint?: string): GoogleAuthProvider {
+function createGoogleProvider(
+  loginHint?: string,
+  promptMode?: 'none' | 'select_account'
+): GoogleAuthProvider {
   const provider = new GoogleAuthProvider();
   for (const scope of SHEETS_SCOPES) {
     provider.addScope(scope);
   }
+  const params: Record<string, string> = {};
   if (loginHint) {
-    provider.setCustomParameters({
-      login_hint: loginHint,
-    });
-  } else {
-    provider.setCustomParameters({
-      prompt: 'select_account',
-    });
+    params.login_hint = loginHint;
+  }
+  if (promptMode) {
+    params.prompt = promptMode;
+  } else if (!loginHint) {
+    params.prompt = 'select_account';
+  }
+  if (Object.keys(params).length > 0) {
+    provider.setCustomParameters(params);
   }
   return provider;
 }
@@ -95,210 +43,6 @@ let isSigningIn = false;
 // Access token is cached strictly in memory (never localStorage or sessionStorage).
 let cachedAccessToken: string | null = null;
 let cachedTokenExpiresAt = 0;
-let gisLoadPromise: Promise<boolean> | null = null;
-
-export function isGisReadySync(): boolean {
-  return Boolean(window.google?.accounts?.oauth2?.initTokenClient);
-}
-
-export function ensureGisLoaded(timeoutMs = 5000): Promise<boolean> {
-  if (isGisReadySync()) return Promise.resolve(true);
-  if (gisLoadPromise) return gisLoadPromise;
-
-  gisLoadPromise = new Promise<boolean>((resolve) => {
-    const existingScript = document.querySelector<HTMLScriptElement>(
-      'script[src^="https://accounts.google.com/gsi/client"]'
-    );
-
-    let finished = false;
-    const finish = (ok: boolean) => {
-      if (finished) return;
-      finished = true;
-      window.clearInterval(pollTimer);
-      window.clearTimeout(timeoutTimer);
-      if (!ok) gisLoadPromise = null;
-      resolve(ok);
-    };
-
-    const pollTimer = window.setInterval(() => {
-      if (isGisReadySync()) finish(true);
-    }, 50);
-
-    const timeoutTimer = window.setTimeout(() => {
-      finish(isGisReadySync());
-    }, timeoutMs);
-
-    if (!existingScript) {
-      const script = document.createElement('script');
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      script.onload = () => {
-        if (isGisReadySync()) finish(true);
-      };
-      script.onerror = () => finish(false);
-      document.head.appendChild(script);
-    } else {
-      existingScript.addEventListener(
-        'load',
-        () => {
-          if (isGisReadySync()) finish(true);
-        },
-        { once: true }
-      );
-      existingScript.addEventListener('error', () => finish(false), {
-        once: true,
-      });
-    }
-  });
-
-  return gisLoadPromise;
-}
-
-function mapGisErrorCode(raw?: string): GisErrorCode {
-  if (!raw) return 'unknown';
-  const normalized = raw.toLowerCase();
-  if (normalized === 'popup_failed_to_open') return 'popup_failed_to_open';
-  if (normalized === 'popup_closed') return 'popup_closed';
-  if (
-    normalized === 'interaction_required' ||
-    normalized === 'login_required' ||
-    normalized === 'consent_required'
-  ) {
-    return 'interaction_required';
-  }
-  if (normalized === 'access_denied') return 'access_denied';
-  return 'unknown';
-}
-
-function invokeGisTokenClientSync(options: {
-  clientId: string;
-  loginHint?: string;
-  prompt: 'none' | '' | 'select_account';
-  timeoutMs: number;
-}): Promise<{ accessToken: string; expiresIn: number }> {
-  const oauth2 = window.google?.accounts?.oauth2;
-  if (!oauth2?.initTokenClient) {
-    return Promise.reject(
-      new GisTokenError('gis_unavailable', 'Google Identity Services belum siap.')
-    );
-  }
-
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const timer = window.setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      reject(
-        new GisTokenError(
-          'timeout',
-          'Permintaan token Google Sheets melebihi batas waktu.'
-        )
-      );
-    }, options.timeoutMs);
-
-    try {
-      const client = oauth2.initTokenClient({
-        client_id: options.clientId,
-        scope: SHEETS_SCOPES.join(' '),
-        prompt: options.prompt,
-        hint: options.loginHint,
-        callback: (response) => {
-          if (settled) return;
-          settled = true;
-          window.clearTimeout(timer);
-
-          if (response.error || !response.access_token) {
-            const code = mapGisErrorCode(response.error);
-            reject(
-              new GisTokenError(
-                code,
-                response.error_description ||
-                  response.error ||
-                  'Gagal mendapatkan token akses Google Sheets.'
-              )
-            );
-            return;
-          }
-
-          const expiresIn = Math.max(60, Number(response.expires_in) || 3500);
-          cachedAccessToken = response.access_token;
-          cachedTokenExpiresAt = Date.now() + expiresIn * 1000;
-          resolve({ accessToken: response.access_token, expiresIn });
-        },
-        error_callback: (err) => {
-          if (settled) return;
-          settled = true;
-          window.clearTimeout(timer);
-          const code = mapGisErrorCode(err?.type);
-          reject(
-            new GisTokenError(
-              code,
-              err?.message || 'Jendela otorisasi Google diblokir atau ditutup.'
-            )
-          );
-        },
-      });
-
-      client.requestAccessToken({
-        prompt: options.prompt,
-        hint: options.loginHint,
-      });
-    } catch (err) {
-      if (!settled) {
-        settled = true;
-        window.clearTimeout(timer);
-        reject(
-          new GisTokenError(
-            'unknown',
-            err instanceof Error
-              ? err.message
-              : 'Gagal menginisialisasi koneksi Google.'
-          )
-        );
-      }
-    }
-  });
-}
-
-export async function requestGisAccessToken(options?: {
-  loginHint?: string;
-  prompt?: 'none' | '' | 'select_account';
-  timeoutMs?: number;
-}): Promise<{ accessToken: string; expiresIn: number }> {
-  const clientId = (firebaseConfig as { oAuthClientId?: string }).oAuthClientId;
-  if (!clientId) {
-    throw new GisTokenError(
-      'missing_client_id',
-      'OAuth Client ID belum dikonfigurasi.'
-    );
-  }
-
-  // Execute synchronously if GIS is already loaded so browser user-activation is preserved
-  if (isGisReadySync()) {
-    return invokeGisTokenClientSync({
-      clientId,
-      loginHint: options?.loginHint,
-      prompt: options?.prompt ?? 'none',
-      timeoutMs: options?.timeoutMs ?? 6000,
-    });
-  }
-
-  const loaded = await ensureGisLoaded(5000);
-  if (!loaded) {
-    throw new GisTokenError(
-      'gis_unavailable',
-      'Skrip Google Identity Services tidak tersedia.'
-    );
-  }
-
-  return invokeGisTokenClientSync({
-    clientId,
-    loginHint: options?.loginHint,
-    prompt: options?.prompt ?? 'none',
-    timeoutMs: options?.timeoutMs ?? 6000,
-  });
-}
 
 export interface SilentReconnectResult {
   accessToken: string | null;
@@ -325,76 +69,41 @@ export async function trySilentSheetsReconnect(
 
   silentReconnectInFlight = (async () => {
     try {
-      const res = await requestGisAccessToken({
-        loginHint,
-        prompt: 'none',
-        timeoutMs: 5500,
-      });
+      isSigningIn = true;
+      const provider = createGoogleProvider(loginHint, 'none');
+      const result = await signInWithPopup(auth, provider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (!credential?.accessToken) {
+        return {
+          accessToken: null,
+          blockedByPopup: false,
+          requiresInteraction: true,
+        };
+      }
+      cachedAccessToken = credential.accessToken;
+      cachedTokenExpiresAt = Date.now() + 3300_000;
       return {
-        accessToken: res.accessToken,
+        accessToken: cachedAccessToken,
         blockedByPopup: false,
         requiresInteraction: false,
       };
     } catch (err) {
-      if (err instanceof GisTokenError) {
-        return {
-          accessToken: null,
-          blockedByPopup: err.code === 'popup_failed_to_open',
-          requiresInteraction:
-            err.code === 'interaction_required' || err.code === 'access_denied',
-        };
-      }
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code ?? '')
+          : '';
       return {
         accessToken: null,
-        blockedByPopup: false,
-        requiresInteraction: false,
+        blockedByPopup: code === 'auth/popup-blocked',
+        requiresInteraction: code !== 'auth/popup-blocked',
       };
     } finally {
+      isSigningIn = false;
       silentReconnectInFlight = null;
     }
   })();
 
   return silentReconnectInFlight;
-}
-
-export function triggerSilentReconnectSync(
-  loginHint: string | undefined,
-  onResult: (res: SilentReconnectResult) => void
-): boolean {
-  const clientId = (firebaseConfig as { oAuthClientId?: string }).oAuthClientId;
-  if (!clientId || !isGisReadySync()) return false;
-
-  invokeGisTokenClientSync({
-    clientId,
-    loginHint,
-    prompt: 'none',
-    timeoutMs: 5500,
-  })
-    .then((res) => {
-      onResult({
-        accessToken: res.accessToken,
-        blockedByPopup: false,
-        requiresInteraction: false,
-      });
-    })
-    .catch((err) => {
-      if (err instanceof GisTokenError) {
-        onResult({
-          accessToken: null,
-          blockedByPopup: err.code === 'popup_failed_to_open',
-          requiresInteraction:
-            err.code === 'interaction_required' || err.code === 'access_denied',
-        });
-      } else {
-        onResult({
-          accessToken: null,
-          blockedByPopup: false,
-          requiresInteraction: false,
-        });
-      }
-    });
-
-  return true;
 }
 
 export const initAuth = (
@@ -455,26 +164,8 @@ export const googleSignIn = async (
 
 export const reconnectSheetsWithGesture = async (
   loginHint?: string
-): Promise<{ accessToken: string; user?: User }> => {
-  const clientId = (firebaseConfig as { oAuthClientId?: string }).oAuthClientId;
-  if (clientId && isGisReadySync()) {
-    try {
-      const res = await invokeGisTokenClientSync({
-        clientId,
-        loginHint,
-        prompt: '',
-        timeoutMs: 30000,
-      });
-      return { accessToken: res.accessToken };
-    } catch (err) {
-      if (err instanceof GisTokenError && err.code === 'popup_closed') {
-        throw new Error('Jendela login Google ditutup sebelum selesai.');
-      }
-      // Fall back to Firebase signInWithPopup below
-    }
-  }
-  const signed = await googleSignIn({ loginHint });
-  return { accessToken: signed.accessToken, user: signed.user };
+): Promise<{ accessToken: string; user: User }> => {
+  return googleSignIn({ loginHint });
 };
 
 export const getAccessToken = (): string | null => {

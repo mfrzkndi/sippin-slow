@@ -54,7 +54,6 @@ import {
   isAccessTokenExpiringSoon,
   logout,
   reconnectSheetsWithGesture,
-  triggerSilentReconnectSync,
   trySilentSheetsReconnect,
 } from './services/googleAuth';
 import {
@@ -601,39 +600,6 @@ export default function App() {
       autoLoadDefaultSheet(accessToken);
     }
   }, [accessToken, sheetConnection, syncFromLiveSheet, autoLoadDefaultSheet]);
-
-  // If browser blocked auto-popup on initial load, synchronize silently on the user's first click
-  useEffect(() => {
-    if (!autoConnectBlockedPopup || !user || accessToken) return;
-
-    const handleFirstClick = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest('[data-no-autosync="true"]')) {
-        return;
-      }
-      document.removeEventListener('click', handleFirstClick, true);
-      setIsAutoConnecting(true);
-      const started = triggerSilentReconnectSync(
-        user.email ?? undefined,
-        (res) => {
-          setIsAutoConnecting(false);
-          setAutoConnectBlockedPopup(false);
-          if (res.accessToken) {
-            setAccessToken(res.accessToken);
-          }
-        }
-      );
-      if (!started) {
-        setIsAutoConnecting(false);
-        setAutoConnectBlockedPopup(false);
-      }
-    };
-
-    document.addEventListener('click', handleFirstClick, true);
-    return () => {
-      document.removeEventListener('click', handleFirstClick, true);
-    };
-  }, [autoConnectBlockedPopup, user, accessToken]);
 
   // Real-time polling interval when connected (with proactive silent token renewal)
   useEffect(() => {
@@ -2133,7 +2099,7 @@ export default function App() {
                 <FileSpreadsheet className="h-4 w-4 text-amber-700 shrink-0" />
                 <span>
                   {autoConnectBlockedPopup
-                    ? `Sesi login aktif (${user?.email}). Browser memblokir auto-sync saat halaman dibuka — klik di mana saja atau tekan Aktifkan Sinkronisasi.`
+                    ? `Sesi login aktif (${user?.email}). Browser memblokir auto-sync saat halaman dibuka — tekan Aktifkan Sinkronisasi atau izinkan pop-up untuk situs ini.`
                     : `Sesi login aktif (${user?.email}). Aktifkan sinkronisasi Google Sheets untuk memuat spreadsheet SippinSlow secara real-time.`}
                 </span>
               </div>
@@ -2182,7 +2148,7 @@ export default function App() {
                   <RefreshCw className="h-3.5 w-3.5 text-amber-700 shrink-0" />
                   <span>
                     {autoConnectBlockedPopup
-                      ? `Sesi tetap login aktif (${user?.email}). Browser menahan pop-up otomatis — klik di mana saja atau izinkan pop-up situs ini agar auto-sync penuh.`
+                      ? `Sesi tetap login aktif (${user?.email}). Browser menahan pop-up otomatis — tekan Aktifkan Sinkronisasi (atau izinkan pop-up situs ini agar auto-sync penuh).`
                       : `Sesi tetap login aktif (${user?.email}). Klik untuk mengaktifkan kembali sinkronisasi & ubah data Google Sheets.`}
                   </span>
                 </div>
@@ -2348,7 +2314,7 @@ export default function App() {
                         </p>
                         <p className="mt-1 text-xs text-slate-500">
                           {autoConnectBlockedPopup
-                            ? 'Browser menahan jendela izin otomatis saat halaman dibuka. Klik di mana saja atau tekan tombol di bawah untuk memuat data.'
+                            ? 'Browser menahan jendela izin otomatis saat halaman dibuka. Tekan tombol di bawah untuk memuat data.'
                             : 'Aktifkan akses Google Sheets untuk memuat data pesanan terbaru dari spreadsheet.'}
                         </p>
                         <button
