@@ -51,7 +51,11 @@ import {
   getAccessToken,
   googleSignIn,
   initAuth,
+  isAccessTokenExpiringSoon,
   logout,
+  reconnectSheetsWithGesture,
+  triggerSilentReconnectSync,
+  trySilentSheetsReconnect,
 } from './services/googleAuth';
 import {
   appendOrderRows,
@@ -208,7 +212,11 @@ export default function App() {
     }
   });
   const [isSigningIn, setIsSigningIn] = useState(false);
+  const [isAutoConnecting, setIsAutoConnecting] = useState(false);
+  const [autoConnectBlockedPopup, setAutoConnectBlockedPopup] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const autoConnectAttemptedUidRef = useRef<string | null>(null);
+  const userEmailRef = useRef<string | null>(null);
 
   // Sheet connection metadata (non-secret ID & tab preference)
   const [sheetConnection, setSheetConnection] = useState<SheetConnection | null>(
@@ -296,6 +304,28 @@ export default function App() {
     };
   }, []);
 
+  const attemptAutoConnect = useCallback(async (restoredUser: User) => {
+    if (getAccessToken()) return;
+    if (autoConnectAttemptedUidRef.current === restoredUser.uid) return;
+    autoConnectAttemptedUidRef.current = restoredUser.uid;
+
+    setIsAutoConnecting(true);
+    setAutoConnectBlockedPopup(false);
+    try {
+      const res = await trySilentSheetsReconnect(
+        restoredUser.email ?? undefined
+      );
+      if (res.accessToken) {
+        setAccessToken(res.accessToken);
+        setAutoConnectBlockedPopup(false);
+      } else if (res.blockedByPopup) {
+        setAutoConnectBlockedPopup(true);
+      }
+    } finally {
+      setIsAutoConnecting(false);
+    }
+  }, []);
+
   // Auth listener with admin allowlist enforcement and tab refresh session retention
   useEffect(() => {
     const unsubscribe = initAuth(
@@ -303,6 +333,8 @@ export default function App() {
         if (!isAuthorizedAdminEmail(authedUser.email)) {
           await logout();
           clearTabSnapshot();
+          userEmailRef.current = null;
+          autoConnectAttemptedUidRef.current = null;
           setUser(null);
           setAccessToken(null);
           setOrderRows([]);
@@ -316,8 +348,10 @@ export default function App() {
           setIsAuthChecking(false);
           return;
         }
+        userEmailRef.current = authedUser.email ?? null;
         setUser(authedUser);
         setAccessToken(token);
+        setAutoConnectBlockedPopup(false);
         setAuthNotice(null);
         setIsAuthChecking(false);
       },
@@ -325,6 +359,8 @@ export default function App() {
         if (!isAuthorizedAdminEmail(restoredUser.email)) {
           await logout();
           clearTabSnapshot();
+          userEmailRef.current = null;
+          autoConnectAttemptedUidRef.current = null;
           setUser(null);
           setAccessToken(null);
           setOrderRows([]);
@@ -338,6 +374,7 @@ export default function App() {
           setIsAuthChecking(false);
           return;
         }
+        userEmailRef.current = restoredUser.email ?? null;
         setUser(restoredUser);
         setAccessToken(null);
         setAuthNotice(null);
@@ -354,11 +391,16 @@ export default function App() {
           );
         }
         setIsAuthChecking(false);
+        void attemptAutoConnect(restoredUser);
       },
       () => {
         clearTabSnapshot();
+        userEmailRef.current = null;
+        autoConnectAttemptedUidRef.current = null;
         setUser(null);
         setAccessToken(null);
+        setIsAutoConnecting(false);
+        setAutoConnectBlockedPopup(false);
         setOrderRows([]);
         setGroupedOrders([]);
         setPriceSheetData(null);
@@ -368,7 +410,7 @@ export default function App() {
       }
     );
     return unsubscribe;
-  }, []);
+  }, [attemptAutoConnect]);
 
   const bookkeepingConnRef = useRef<BookkeepingConnection | null>(
     bookkeepingConnection
@@ -391,7 +433,12 @@ export default function App() {
   );
 
   const syncFromLiveSheet = useCallback(
-    async (conn: SheetConnection, token: string, silent = false) => {
+    async (
+      conn: SheetConnection,
+      token: string,
+      silent = false,
+      isRetryAfter401 = false
+    ) => {
       if (!silent) {
         setIsSyncing(true);
         setIsLoadingData(true);
@@ -454,6 +501,17 @@ export default function App() {
       } catch (err) {
         if (err instanceof SheetsApiError && err.status === 401) {
           clearAccessToken();
+          if (!isRetryAfter401) {
+            const silentRes = await trySilentSheetsReconnect(
+              userEmailRef.current ?? undefined
+            );
+            if (silentRes.accessToken) {
+              skipEffectSyncRef.current = true;
+              setAccessToken(silentRes.accessToken);
+              await syncFromLiveSheet(conn, silentRes.accessToken, silent, true);
+              return;
+            }
+          }
           setAccessToken(null);
           setSyncError(
             'Sesi akses Google Sheets berakhir. Klik Aktifkan Sinkronisasi untuk melanjutkan sinkronisasi real-time.'
@@ -544,14 +602,56 @@ export default function App() {
     }
   }, [accessToken, sheetConnection, syncFromLiveSheet, autoLoadDefaultSheet]);
 
-  // Real-time polling interval when connected
+  // If browser blocked auto-popup on initial load, synchronize silently on the user's first click
+  useEffect(() => {
+    if (!autoConnectBlockedPopup || !user || accessToken) return;
+
+    const handleFirstClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-no-autosync="true"]')) {
+        return;
+      }
+      document.removeEventListener('click', handleFirstClick, true);
+      setIsAutoConnecting(true);
+      const started = triggerSilentReconnectSync(
+        user.email ?? undefined,
+        (res) => {
+          setIsAutoConnecting(false);
+          setAutoConnectBlockedPopup(false);
+          if (res.accessToken) {
+            setAccessToken(res.accessToken);
+          }
+        }
+      );
+      if (!started) {
+        setIsAutoConnecting(false);
+        setAutoConnectBlockedPopup(false);
+      }
+    };
+
+    document.addEventListener('click', handleFirstClick, true);
+    return () => {
+      document.removeEventListener('click', handleFirstClick, true);
+    };
+  }, [autoConnectBlockedPopup, user, accessToken]);
+
+  // Real-time polling interval when connected (with proactive silent token renewal)
   useEffect(() => {
     if (!accessToken || !sheetConnection || pollSeconds <= 0) return;
-    const timer = window.setInterval(() => {
-      const currentToken = getAccessToken();
-      if (currentToken) {
-        syncFromLiveSheet(sheetConnection, currentToken, true);
+    const timer = window.setInterval(async () => {
+      let currentToken = getAccessToken();
+      if (!currentToken) return;
+      if (isAccessTokenExpiringSoon()) {
+        const refreshed = await trySilentSheetsReconnect(
+          userEmailRef.current ?? undefined
+        );
+        if (refreshed.accessToken) {
+          skipEffectSyncRef.current = true;
+          setAccessToken(refreshed.accessToken);
+          currentToken = refreshed.accessToken;
+        }
       }
+      await syncFromLiveSheet(sheetConnection, currentToken, true);
     }, pollSeconds * 1000);
     return () => window.clearInterval(timer);
   }, [accessToken, sheetConnection, pollSeconds, syncFromLiveSheet]);
@@ -611,19 +711,20 @@ export default function App() {
 
   const ensureSheetsAccessToken = async (): Promise<string> => {
     const existing = getAccessToken();
-    if (existing) return existing;
+    if (existing && !isAccessTokenExpiringSoon(60_000)) return existing;
 
     setIsSigningIn(true);
     setAuthNotice(null);
     setSyncError(null);
     try {
-      const result = await googleSignIn({
-        keepSignedIn,
-        loginHint: user?.email ?? undefined,
-      });
-      if (!isAuthorizedAdminEmail(result.user.email)) {
+      const reconnected = await reconnectSheetsWithGesture(
+        user?.email ?? undefined
+      );
+      if (reconnected.user && !isAuthorizedAdminEmail(reconnected.user.email)) {
         await logout();
         clearTabSnapshot();
+        userEmailRef.current = null;
+        autoConnectAttemptedUidRef.current = null;
         setUser(null);
         setAccessToken(null);
         setOrderRows([]);
@@ -632,12 +733,16 @@ export default function App() {
         setBookkeepingBundle(EMPTY_BOOKKEEPING_BUNDLE);
         setLastSyncAt(null);
         throw new Error(
-          `Akses ditolak: akun ${result.user.email ?? ''} tidak terdaftar sebagai admin SippinSlow.`
+          `Akses ditolak: akun ${reconnected.user.email ?? ''} tidak terdaftar sebagai admin SippinSlow.`
         );
       }
-      setUser(result.user);
-      setAccessToken(result.accessToken);
-      return result.accessToken;
+      if (reconnected.user) {
+        userEmailRef.current = reconnected.user.email ?? null;
+        setUser(reconnected.user);
+      }
+      setAccessToken(reconnected.accessToken);
+      setAutoConnectBlockedPopup(false);
+      return reconnected.accessToken;
     } finally {
       setIsSigningIn(false);
     }
@@ -669,8 +774,12 @@ export default function App() {
   const handleSignOut = async () => {
     await logout();
     clearTabSnapshot();
+    userEmailRef.current = null;
+    autoConnectAttemptedUidRef.current = null;
     setUser(null);
     setAccessToken(null);
+    setIsAutoConnecting(false);
+    setAutoConnectBlockedPopup(false);
     setOrderRows([]);
     setGroupedOrders([]);
     setPriceSheetData(null);
@@ -1863,6 +1972,7 @@ export default function App() {
                   </div>
                   <button
                     type="button"
+                    data-no-autosync="true"
                     onClick={handleSignOut}
                     title="Keluar akun Google"
                     aria-label="Keluar"
@@ -1895,14 +2005,15 @@ export default function App() {
                 ) : (
                   <button
                     type="button"
+                    data-no-autosync="true"
                     onClick={handleReconnectSheets}
-                    disabled={isSigningIn}
+                    disabled={isSigningIn || isAutoConnecting}
                     className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
                   >
                     <RefreshCw
-                      className={`h-3 w-3 ${isSigningIn ? 'animate-spin' : ''}`}
+                      className={`h-3 w-3 ${isSigningIn || isAutoConnecting ? 'animate-spin' : ''}`}
                     />
-                    {isSigningIn
+                    {isSigningIn || isAutoConnecting
                       ? 'Menghubungkan...'
                       : 'Aktifkan Sinkronisasi'}
                   </button>
@@ -2002,19 +2113,33 @@ export default function App() {
           </div>
         </header>
 
-        {/* Connection / Sync Notice Banner when sheet not selected yet or tab refreshed */}
-        {!hasConnectedSheet && !accessToken && (
+        {/* Connection / Sync Notice Banner when auto-connecting, sheet not selected yet, or browser blocked auto-popup */}
+        {!accessToken && isAutoConnecting && !syncError && (
+          <div className="border-b border-slate-200 bg-slate-100/80 px-4 py-2.5 sm:px-8">
+            <div className="flex items-center gap-2 text-xs text-slate-700">
+              <RefreshCw className="h-3.5 w-3.5 animate-spin text-slate-600 shrink-0" />
+              <span>
+                Menghubungkan &amp; menyinkronkan Google Sheets secara
+                otomatis...
+              </span>
+            </div>
+          </div>
+        )}
+
+        {!hasConnectedSheet && !accessToken && !isAutoConnecting && (
           <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 sm:px-8">
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
               <div className="flex items-center gap-2">
                 <FileSpreadsheet className="h-4 w-4 text-amber-700 shrink-0" />
                 <span>
-                  Sesi login aktif ({user?.email}). Aktifkan sinkronisasi Google
-                  Sheets untuk memuat spreadsheet SippinSlow secara real-time.
+                  {autoConnectBlockedPopup
+                    ? `Sesi login aktif (${user?.email}). Browser memblokir auto-sync saat halaman dibuka — klik di mana saja atau tekan Aktifkan Sinkronisasi.`
+                    : `Sesi login aktif (${user?.email}). Aktifkan sinkronisasi Google Sheets untuk memuat spreadsheet SippinSlow secara real-time.`}
                 </span>
               </div>
               <button
                 type="button"
+                data-no-autosync="true"
                 onClick={handleReconnectSheets}
                 disabled={isSigningIn}
                 className="rounded border border-amber-300 bg-white px-3 py-1 font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60 whitespace-nowrap"
@@ -2047,28 +2172,32 @@ export default function App() {
           </div>
         )}
 
-        {hasConnectedSheet && !accessToken && !syncError && (
-          <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 sm:px-8">
-            <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
-              <div className="flex items-center gap-2">
-                <RefreshCw className="h-3.5 w-3.5 text-amber-700 shrink-0" />
-                <span>
-                  Sesi tetap login aktif ({user?.email}). Klik untuk
-                  mengaktifkan kembali sinkronisasi &amp; ubah data Google
-                  Sheets.
-                </span>
+        {hasConnectedSheet &&
+          !accessToken &&
+          !isAutoConnecting &&
+          !syncError && (
+            <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 sm:px-8">
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+                <div className="flex items-center gap-2">
+                  <RefreshCw className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                  <span>
+                    {autoConnectBlockedPopup
+                      ? `Sesi tetap login aktif (${user?.email}). Browser menahan pop-up otomatis — klik di mana saja atau izinkan pop-up situs ini agar auto-sync penuh.`
+                      : `Sesi tetap login aktif (${user?.email}). Klik untuk mengaktifkan kembali sinkronisasi & ubah data Google Sheets.`}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  data-no-autosync="true"
+                  onClick={handleReconnectSheets}
+                  disabled={isSigningIn}
+                  className="rounded border border-amber-300 bg-white px-3 py-1 font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60 whitespace-nowrap"
+                >
+                  {isSigningIn ? 'Menghubungkan...' : 'Aktifkan Sinkronisasi'}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleReconnectSheets}
-                disabled={isSigningIn}
-                className="rounded border border-amber-300 bg-white px-3 py-1 font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60 whitespace-nowrap"
-              >
-                {isSigningIn ? 'Menghubungkan...' : 'Aktifkan Sinkronisasi'}
-              </button>
             </div>
-          </div>
-        )}
+          )}
 
         {syncError && (
           <div className="border-b border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-700 sm:px-8">
@@ -2077,6 +2206,7 @@ export default function App() {
               {!accessToken && (
                 <button
                   type="button"
+                  data-no-autosync="true"
                   onClick={handleReconnectSheets}
                   disabled={isSigningIn}
                   className="font-semibold underline"
@@ -2201,28 +2331,42 @@ export default function App() {
               ) : filteredOrders.length === 0 ? (
                 <div className="rounded-lg border border-slate-200 bg-white px-6 py-14 text-center">
                   {!accessToken && orderRows.length === 0 ? (
-                    <>
-                      <p className="text-sm font-medium text-slate-900">
-                        Sesi tetap login aktif ({user?.email})
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Aktifkan akses Google Sheets untuk memuat data pesanan
-                        terbaru dari spreadsheet.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleReconnectSheets}
-                        disabled={isSigningIn}
-                        className="mt-4 inline-flex h-10 items-center gap-2 rounded-md bg-slate-900 px-5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:opacity-60"
-                      >
-                        <RefreshCw
-                          className={`h-4 w-4 ${isSigningIn ? 'animate-spin' : ''}`}
-                        />
-                        {isSigningIn
-                          ? 'Menghubungkan...'
-                          : 'Aktifkan Sinkronisasi Sheets'}
-                      </button>
-                    </>
+                    isAutoConnecting ? (
+                      <>
+                        <RefreshCw className="mx-auto h-5 w-5 animate-spin text-slate-500" />
+                        <p className="mt-3 text-sm font-medium text-slate-900">
+                          Menyinkronkan spreadsheet otomatis...
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          Memuat data pesanan terbaru untuk {user?.email}.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm font-medium text-slate-900">
+                          Sesi tetap login aktif ({user?.email})
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {autoConnectBlockedPopup
+                            ? 'Browser menahan jendela izin otomatis saat halaman dibuka. Klik di mana saja atau tekan tombol di bawah untuk memuat data.'
+                            : 'Aktifkan akses Google Sheets untuk memuat data pesanan terbaru dari spreadsheet.'}
+                        </p>
+                        <button
+                          type="button"
+                          data-no-autosync="true"
+                          onClick={handleReconnectSheets}
+                          disabled={isSigningIn}
+                          className="mt-4 inline-flex h-10 items-center gap-2 rounded-md bg-slate-900 px-5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:opacity-60"
+                        >
+                          <RefreshCw
+                            className={`h-4 w-4 ${isSigningIn ? 'animate-spin' : ''}`}
+                          />
+                          {isSigningIn
+                            ? 'Menghubungkan...'
+                            : 'Aktifkan Sinkronisasi Sheets'}
+                        </button>
+                      </>
+                    )
                   ) : (
                     <>
                       <p className="text-sm font-medium text-slate-900">
