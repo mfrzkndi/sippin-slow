@@ -117,11 +117,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     >
       <div className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-slate-50 shadow-2xl print:max-h-none print:border-0 print:bg-white print:shadow-none">
         {/* Modal Header (hidden on print) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4 print:hidden">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3.5 sm:px-6 sm:py-4 print:hidden">
+          <div className="min-w-0">
             <h2
               id="invoice-modal-title"
-              className="text-base font-semibold text-slate-900"
+              className="truncate text-base font-semibold text-slate-900"
             >
               Invoice {formatInvoiceNumber(order.id)} · {order.customer}
             </h2>
@@ -130,7 +130,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               beserta link invoice untuk dikirim ke pelanggan
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
             <button
               type="button"
               onClick={handlePrint}
@@ -202,7 +202,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </div>
 
                 <div className="space-y-2.5 border-t border-slate-100 pt-3">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                       <input
                         type="checkbox"
@@ -218,7 +218,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     <button
                       type="button"
                       onClick={onOpenPriceSettings}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline whitespace-nowrap"
                     >
                       <Settings className="h-3.5 w-3.5" />
                       Atur Harga &amp; Rekening
@@ -287,7 +287,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                                 setCustomCaption(null);
                               }}
                               aria-label={`Harga ${itemKey}`}
-                              className="h-8 w-28 rounded border border-slate-300 px-2.5 text-right font-mono text-xs text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
+                              className="h-8 w-24 rounded border border-slate-300 px-2.5 text-right font-mono text-xs text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none sm:w-28"
                             />
                           </div>
                         );
@@ -299,7 +299,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
               {/* Share Link Box */}
               <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
                     <Link2 className="h-3.5 w-3.5" />
                     Link Invoice Pelanggan
@@ -308,7 +308,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     href={shareUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline whitespace-nowrap"
                   >
                     Buka Halaman
                     <ExternalLink className="h-3 w-3" />
@@ -321,7 +321,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     value={shareUrl}
                     aria-label="Link invoice pelanggan"
                     onClick={(e) => e.currentTarget.select()}
-                    className="h-9 flex-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 font-mono text-[11px] text-slate-600 focus:outline-none"
+                    className="h-9 min-w-0 flex-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 font-mono text-[11px] text-slate-600 focus:outline-none"
                   />
                   <button
                     type="button"

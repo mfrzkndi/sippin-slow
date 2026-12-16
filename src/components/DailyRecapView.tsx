@@ -519,8 +519,8 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
           </h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap items-center gap-1 rounded-md border border-slate-200 bg-white p-1">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="flex w-full flex-wrap items-center gap-1 rounded-md border border-slate-200 bg-white p-1 sm:w-auto">
             {(
               [
                 ['all', 'Semua'],
@@ -534,15 +534,15 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
                 key={key}
                 type="button"
                 onClick={() => applyDatePreset(key)}
-                className="h-7 rounded px-2.5 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 whitespace-nowrap"
+                className="h-7 flex-1 rounded px-2 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 whitespace-nowrap sm:flex-initial sm:px-2.5"
               >
                 {label}
               </button>
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 rounded-md border border-slate-300 bg-white px-2.5 py-1">
-            <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+          <div className="flex w-full flex-wrap items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1 sm:w-auto sm:gap-2">
+            <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-400" />
             <label htmlFor="recap-date-from" className="sr-only">
               Tanggal mulai
             </label>
@@ -552,7 +552,7 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
               value={startDate}
               max={endDate || undefined}
               onChange={(e) => setStartDate(e.target.value)}
-              className="h-7 bg-transparent font-mono text-xs text-slate-900 focus:outline-none"
+              className="h-7 min-w-0 flex-1 bg-transparent font-mono text-xs text-slate-900 focus:outline-none sm:flex-initial"
             />
             <span className="text-xs text-slate-400">–</span>
             <label htmlFor="recap-date-to" className="sr-only">
@@ -564,7 +564,7 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
               value={endDate}
               min={startDate || undefined}
               onChange={(e) => setEndDate(e.target.value)}
-              className="h-7 bg-transparent font-mono text-xs text-slate-900 focus:outline-none"
+              className="h-7 min-w-0 flex-1 bg-transparent font-mono text-xs text-slate-900 focus:outline-none sm:flex-initial"
             />
             {hasDateFilter && (
               <button
@@ -582,9 +582,9 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
 
       {/* KPI & Financial Summary Strip */}
       <div className="grid grid-cols-2 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white lg:grid-cols-5 lg:divide-x lg:divide-y-0">
-        <div className="p-4">
+        <div className="min-w-0 p-3.5 sm:p-4">
           <div className="text-xs text-slate-500">Order Aktif</div>
-          <div className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+          <div className="mt-1 font-mono text-lg font-semibold text-slate-900 tabular-nums sm:text-2xl">
             {stats.orderCount}
           </div>
           <div className="mt-1 text-xs text-slate-500 tabular-nums">
@@ -592,9 +592,9 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
           </div>
         </div>
 
-        <div className="p-4">
+        <div className="min-w-0 p-3.5 sm:p-4">
           <div className="text-xs text-slate-500">Total Botol / Qty</div>
-          <div className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+          <div className="mt-1 font-mono text-lg font-semibold text-slate-900 tabular-nums sm:text-2xl">
             {stats.totalQty}
           </div>
           <div className="mt-1 text-xs text-slate-500 tabular-nums">
@@ -602,9 +602,9 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
           </div>
         </div>
 
-        <div className="p-4">
+        <div className="min-w-0 p-3.5 sm:p-4">
           <div className="text-xs text-slate-500">Total Volume</div>
-          <div className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+          <div className="mt-1 font-mono text-lg font-semibold text-slate-900 tabular-nums sm:text-2xl">
             {formatLiters(stats.totalLiters)} L
           </div>
           <div className="mt-1 text-xs text-slate-500">
@@ -612,9 +612,9 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
           </div>
         </div>
 
-        <div className="p-4">
+        <div className="min-w-0 p-3.5 sm:p-4">
           <div className="text-xs text-slate-500">Estimasi Omzet</div>
-          <div className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+          <div className="mt-1 break-words font-mono text-lg font-semibold text-slate-900 tabular-nums sm:text-2xl">
             {formatRupiah(stats.totalOmzet)}
           </div>
           <div className="mt-1 text-xs text-slate-500">
@@ -622,10 +622,10 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
           </div>
         </div>
 
-        <div className="col-span-2 p-4 lg:col-span-1">
+        <div className="col-span-2 min-w-0 p-3.5 sm:p-4 lg:col-span-1">
           <div className="text-xs text-slate-500">Estimasi Laba Bersih</div>
           <div
-            className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${
+            className={`mt-1 break-words font-mono text-lg font-semibold tabular-nums sm:text-2xl ${
               stats.totalLaba < 0 ? 'text-red-600' : 'text-emerald-700'
             }`}
           >
@@ -660,7 +660,7 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
             </div>
           </div>
 
-          <div className="flex-1 p-5">
+          <div className="flex-1 p-4 sm:p-5">
             {recapData.dailySeries.length === 0 ? (
               <div className="flex h-60 flex-col items-center justify-center text-center text-xs text-slate-500">
                 <p>Tidak ada data penjualan pada rentang tanggal ini.</p>
@@ -676,10 +676,11 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="relative h-60 w-full">
-                  <svg
-                    viewBox="0 0 640 220"
-                    className="h-full w-full overflow-visible"
+                <div className="overflow-x-auto pb-1">
+                  <div className="relative h-56 min-w-[460px] w-full sm:h-60">
+                    <svg
+                      viewBox="0 0 640 220"
+                      className="h-full w-full overflow-visible"
                     role="img"
                     aria-label="Grafik Penjualan Harian"
                   >
@@ -779,6 +780,7 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
                       );
                     })}
                   </svg>
+                  </div>
                 </div>
 
                 {/* Live Hover Readout Bar */}
@@ -899,21 +901,21 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
 
       {/* Row 2 Chart: Grafik Trend Harian (Metric Selector + Item Filter) */}
       <section className="rounded-lg border border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 sm:px-5 sm:py-4">
           <div>
             <h3 className="text-sm font-semibold text-slate-900">
               Grafik Trend Harian
             </h3>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex flex-wrap items-center gap-1 rounded-md bg-slate-100 p-1">
+          <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
+            <div className="flex w-full flex-wrap items-center gap-1 rounded-md bg-slate-100 p-1 sm:w-auto">
               {trendMetricLabels.map((m) => (
                 <button
                   key={m.key}
                   type="button"
                   onClick={() => setTrendMetric(m.key)}
-                  className={`h-7 rounded px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`h-7 flex-1 rounded px-2 text-xs font-medium transition-colors whitespace-nowrap sm:flex-initial sm:px-2.5 ${
                     trendMetric === m.key
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -928,7 +930,7 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
               value={activeItemFilter}
               onChange={(e) => setSelectedItemFilter(e.target.value)}
               aria-label="Filter item untuk grafik trend"
-              className="h-9 max-w-[240px] rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-slate-900 focus:outline-none"
+              className="h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-slate-900 focus:outline-none sm:w-auto sm:max-w-[240px]"
             >
               <option value="ALL">Semua Item (Excl. Es Batu &amp; Ongkir)</option>
               {availableItemsForFilter.map((itemName) => (
@@ -940,17 +942,18 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
           </div>
         </div>
 
-        <div className="p-5">
+        <div className="p-4 sm:p-5">
           {trendSeries.length === 0 ? (
             <div className="flex h-56 items-center justify-center text-xs text-slate-500">
               Tidak ada data trend untuk filter dan rentang tanggal yang dipilih.
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="relative h-60 w-full">
-                <svg
-                  viewBox="0 0 920 220"
-                  className="h-full w-full overflow-visible"
+              <div className="overflow-x-auto pb-1">
+                <div className="relative h-56 min-w-[480px] w-full sm:h-60">
+                  <svg
+                    viewBox="0 0 920 220"
+                    className="h-full w-full overflow-visible"
                   role="img"
                   aria-label="Grafik Trend Harian"
                 >
@@ -1084,6 +1087,7 @@ export const DailyRecapView: React.FC<DailyRecapViewProps> = ({
                     );
                   })()}
                 </svg>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-600">

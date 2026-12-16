@@ -567,7 +567,7 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
 
       {/* Sub-Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1 rounded-md bg-slate-200/70 p-1">
+        <div className="flex w-full flex-wrap items-center gap-1 rounded-md bg-slate-200/70 p-1 sm:w-auto">
           {(
             [
               ['stock', `Stok & Bahan (${stockItems.length})`],
@@ -579,7 +579,7 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
               key={key}
               type="button"
               onClick={() => setSubTab(key)}
-              className={`h-8 rounded px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`h-8 flex-1 rounded px-2.5 text-xs font-medium transition-colors whitespace-nowrap sm:flex-initial sm:px-3 ${
                 subTab === key
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -595,28 +595,28 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
       {subTab === 'stock' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-            <div className="p-4">
+            <div className="min-w-0 p-3.5 sm:p-4">
               <div className="text-xs text-slate-500">Total SKU Stok</div>
-              <div className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+              <div className="mt-1 font-mono text-lg font-semibold text-slate-900 tabular-nums sm:text-2xl">
                 {stockSummary.totalSku}
               </div>
               <div className="mt-1 text-xs text-slate-500">
                 Bahan baku &amp; kemasan
               </div>
             </div>
-            <div className="p-4">
+            <div className="min-w-0 p-3.5 sm:p-4">
               <div className="text-xs text-slate-500">Stok Aman</div>
-              <div className="mt-1 font-mono text-2xl font-semibold text-emerald-700 tabular-nums">
+              <div className="mt-1 font-mono text-lg font-semibold text-emerald-700 tabular-nums sm:text-2xl">
                 {stockSummary.safeCount}
               </div>
               <div className="mt-1 text-xs text-slate-500">
                 Di atas batas minimum
               </div>
             </div>
-            <div className="p-4">
+            <div className="min-w-0 p-3.5 sm:p-4">
               <div className="text-xs text-slate-500">Perlu Restock</div>
               <div
-                className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${
+                className={`mt-1 font-mono text-lg font-semibold tabular-nums sm:text-2xl ${
                   stockSummary.lowCount > 0 ? 'text-amber-700' : 'text-slate-900'
                 }`}
               >
@@ -628,9 +628,9 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
                   : 'Semua stok mencukupi'}
               </div>
             </div>
-            <div className="p-4">
+            <div className="min-w-0 p-3.5 sm:p-4">
               <div className="text-xs text-slate-500">Estimasi Nilai Aset</div>
-              <div className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+              <div className="mt-1 break-words font-mono text-lg font-semibold text-slate-900 tabular-nums sm:text-2xl">
                 {formatRupiah(stockSummary.totalAsset)}
               </div>
               <div className="mt-1 text-xs text-slate-500">
@@ -641,7 +641,7 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
 
           {/* Filter toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-white p-1">
+            <div className="flex w-full flex-wrap items-center gap-1 rounded-md border border-slate-200 bg-white p-1 sm:w-auto">
               {(
                 [
                   ['all', 'Semua'],
@@ -653,7 +653,7 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
                   key={key}
                   type="button"
                   onClick={() => setStockStatus(key)}
-                  className={`h-7 rounded px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`h-7 flex-1 rounded px-2.5 text-xs font-medium transition-colors whitespace-nowrap sm:flex-initial ${
                     stockStatus === key
                       ? 'bg-slate-900 text-white'
                       : 'text-slate-600 hover:text-slate-900'
@@ -664,12 +664,12 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <select
                 value={stockCategory}
                 onChange={(e) => setStockCategory(e.target.value)}
                 aria-label="Filter kategori stok"
-                className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800"
+                className="h-9 min-w-[140px] flex-1 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 sm:flex-initial"
               >
                 <option value="ALL">Semua Kategori</option>
                 {STOCK_CATEGORIES.map((c) => (
@@ -679,14 +679,14 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
                 ))}
               </select>
 
-              <div className="relative">
+              <div className="relative w-full sm:w-56">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
                   value={stockSearch}
                   onChange={(e) => setStockSearch(e.target.value)}
                   placeholder="Cari nama barang, kode, supplier..."
-                  className="h-9 w-56 rounded-md border border-slate-300 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                  className="h-9 w-full rounded-md border border-slate-300 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                 />
               </div>
             </div>
@@ -865,7 +865,7 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
       {subTab === 'movements' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-white p-1">
+            <div className="flex w-full flex-wrap items-center gap-1 rounded-md border border-slate-200 bg-white p-1 sm:w-auto">
               {(
                 [
                   ['ALL', 'Semua Mutasi'],
@@ -878,7 +878,7 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
                   key={key}
                   type="button"
                   onClick={() => setLogTypeFilter(key)}
-                  className={`h-7 rounded px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`h-7 flex-1 rounded px-2.5 text-xs font-medium transition-colors whitespace-nowrap sm:flex-initial ${
                     logTypeFilter === key
                       ? 'bg-slate-900 text-white'
                       : 'text-slate-600 hover:text-slate-900'
@@ -889,14 +889,14 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
               ))}
             </div>
 
-            <div className="relative">
+            <div className="relative w-full sm:w-60">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={logSearch}
                 onChange={(e) => setLogSearch(e.target.value)}
                 placeholder="Cari item atau keterangan mutasi..."
-                className="h-9 w-60 rounded-md border border-slate-300 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                className="h-9 w-full rounded-md border border-slate-300 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
               />
             </div>
           </div>
@@ -995,9 +995,9 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
       {subTab === 'admin' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-            <div className="p-4">
+            <div className="min-w-0 p-3.5 sm:p-4">
               <div className="text-xs text-slate-500">Agenda / Catatan</div>
-              <div className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+              <div className="mt-1 font-mono text-lg font-semibold text-slate-900 tabular-nums sm:text-2xl">
                 {adminSummary.total}
               </div>
               <div className="mt-1 text-xs text-slate-500">
@@ -1005,29 +1005,29 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
                 berjalan
               </div>
             </div>
-            <div className="p-4">
+            <div className="min-w-0 p-3.5 sm:p-4">
               <div className="text-xs text-slate-500">Perlu Tindak Lanjut</div>
-              <div className="mt-1 font-mono text-2xl font-semibold text-amber-700 tabular-nums">
+              <div className="mt-1 font-mono text-lg font-semibold text-amber-700 tabular-nums sm:text-2xl">
                 {adminSummary.openCount}
               </div>
               <div className="mt-1 text-xs text-slate-500">
                 Tugas &amp; dokumen aktif
               </div>
             </div>
-            <div className="p-4">
+            <div className="min-w-0 p-3.5 sm:p-4">
               <div className="text-xs text-slate-500">
                 Tagihan / Hutang Aktif
               </div>
-              <div className="mt-1 font-mono text-2xl font-semibold text-red-600 tabular-nums">
+              <div className="mt-1 break-words font-mono text-lg font-semibold text-red-600 tabular-nums sm:text-2xl">
                 {formatRupiah(adminSummary.totalTagihan)}
               </div>
               <div className="mt-1 text-xs text-slate-500">
                 Belum dibayar lunas
               </div>
             </div>
-            <div className="p-4">
+            <div className="min-w-0 p-3.5 sm:p-4">
               <div className="text-xs text-slate-500">Piutang / Tempo Aktif</div>
-              <div className="mt-1 font-mono text-2xl font-semibold text-emerald-700 tabular-nums">
+              <div className="mt-1 break-words font-mono text-lg font-semibold text-emerald-700 tabular-nums sm:text-2xl">
                 {formatRupiah(adminSummary.totalPiutang)}
               </div>
               <div className="mt-1 text-xs text-slate-500">
@@ -1037,7 +1037,7 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1 rounded-md border border-slate-200 bg-white p-1">
+            <div className="flex w-full flex-wrap items-center gap-1 rounded-md border border-slate-200 bg-white p-1 sm:w-auto">
               {(
                 [
                   ['ALL', 'Semua Status'],
@@ -1050,7 +1050,7 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
                   key={key}
                   type="button"
                   onClick={() => setAdminStatusFilter(key)}
-                  className={`h-7 rounded px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`h-7 flex-1 rounded px-2.5 text-xs font-medium transition-colors whitespace-nowrap sm:flex-initial ${
                     adminStatusFilter === key
                       ? 'bg-slate-900 text-white'
                       : 'text-slate-600 hover:text-slate-900'
@@ -1061,12 +1061,12 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <select
                 value={adminTypeFilter}
                 onChange={(e) => setAdminTypeFilter(e.target.value)}
                 aria-label="Filter jenis administrasi"
-                className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800"
+                className="h-9 min-w-[140px] flex-1 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 sm:flex-initial"
               >
                 <option value="ALL">Semua Jenis</option>
                 {ADMIN_TYPES.map((t) => (
@@ -1076,14 +1076,14 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
                 ))}
               </select>
 
-              <div className="relative">
+              <div className="relative w-full sm:w-56">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
                   value={adminSearch}
                   onChange={(e) => setAdminSearch(e.target.value)}
                   placeholder="Cari judul, vendor, catatan..."
-                  className="h-9 w-56 rounded-md border border-slate-300 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                  className="h-9 w-full rounded-md border border-slate-300 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                 />
               </div>
             </div>
@@ -1218,16 +1218,16 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
       {/* MODAL: Add / Edit Stock Item */}
       {stockModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="stock-form-title"
         >
-          <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+          <div className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
               <h3
                 id="stock-form-title"
-                className="text-base font-semibold text-slate-900"
+                className="truncate pr-2 text-base font-semibold text-slate-900"
               >
                 {editingStock
                   ? `Edit Stok: ${editingStock.nama_item}`
@@ -1236,12 +1236,15 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
               <button
                 type="button"
                 onClick={() => setStockModalOpen(false)}
-                className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <form onSubmit={handleSubmitStock} className="space-y-4 p-6 text-xs">
+            <form
+              onSubmit={handleSubmitStock}
+              className="flex-1 overflow-y-auto space-y-4 p-4 text-xs sm:p-6"
+            >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <label className="mb-1 block font-medium text-slate-700">
@@ -1388,14 +1391,14 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
       {/* MODAL: Stock Mutation (MASUK / KELUAR / OPNAME) */}
       {mutItem && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="stock-mutation-title"
         >
-          <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-              <div>
+          <div className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
+              <div className="min-w-0 pr-2">
                 <h3
                   id="stock-mutation-title"
                   className="text-base font-semibold text-slate-900"
@@ -1406,7 +1409,7 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
                       ? 'Stok Keluar (Pemakaian)'
                       : 'Stock Opname (Penyesuaian)'}
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="truncate text-xs text-slate-500">
                   {mutItem.nama_item} · Stok saat ini:{' '}
                   <strong className="font-mono text-slate-800">
                     {mutItem.stok_saat_ini} {mutItem.satuan}
@@ -1416,7 +1419,7 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
               <button
                 type="button"
                 onClick={() => setMutItem(null)}
-                className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1424,9 +1427,9 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
 
             <form
               onSubmit={handleSubmitMutation}
-              className="space-y-4 p-6 text-xs"
+              className="flex-1 overflow-y-auto space-y-4 p-4 text-xs sm:p-6"
             >
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block font-medium text-slate-700">
                     Tanggal
@@ -1558,16 +1561,16 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
       {/* MODAL: Add / Edit Admin Record */}
       {adminModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="admin-form-title"
         >
-          <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+          <div className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
               <h3
                 id="admin-form-title"
-                className="text-base font-semibold text-slate-900"
+                className="truncate pr-2 text-base font-semibold text-slate-900"
               >
                 {editingAdmin
                   ? `Edit Agenda #${editingAdmin.id}`
@@ -1576,13 +1579,16 @@ export const StockAdminView: React.FC<StockAdminViewProps> = ({
               <button
                 type="button"
                 onClick={() => setAdminModalOpen(false)}
-                className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitAdmin} className="space-y-4 p-6 text-xs">
+            <form
+              onSubmit={handleSubmitAdmin}
+              className="flex-1 overflow-y-auto space-y-4 p-4 text-xs sm:p-6"
+            >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block font-medium text-slate-700">

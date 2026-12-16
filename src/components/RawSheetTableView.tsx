@@ -92,7 +92,7 @@ export const RawSheetTableView: React.FC<RawSheetTableViewProps> = ({
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[240px]">
+        <div className="relative w-full sm:flex-1 sm:min-w-[220px]">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
@@ -102,7 +102,7 @@ export const RawSheetTableView: React.FC<RawSheetTableViewProps> = ({
             className="h-9 w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
           />
         </div>
-        <label className="flex h-9 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-xs text-slate-700 cursor-pointer">
+        <label className="flex h-9 w-full cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-xs text-slate-700 sm:w-auto">
           <input
             type="checkbox"
             checked={showDeletedOnly}

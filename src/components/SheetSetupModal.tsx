@@ -136,12 +136,12 @@ export const SheetSetupModal: React.FC<SheetSetupModalProps> = ({
       aria-labelledby="sheet-setup-title"
     >
       <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <div className="flex items-center gap-2.5">
-            <FileSpreadsheet className="h-5 w-5 text-emerald-700" />
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <FileSpreadsheet className="h-5 w-5 shrink-0 text-emerald-700" />
             <h2
               id="sheet-setup-title"
-              className="text-base font-semibold text-slate-900"
+              className="truncate text-base font-semibold text-slate-900"
             >
               Hubungkan Google Sheets SippinSlow
             </h2>
@@ -150,13 +150,13 @@ export const SheetSetupModal: React.FC<SheetSetupModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup pengaturan sheet"
-            className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="space-y-6 px-6 py-5">
+        <div className="space-y-6 px-4 py-4 sm:px-6 sm:py-5">
           {!isAuthenticated || !accessToken ? (
             <div className="space-y-4 rounded-md border border-slate-200 bg-slate-50 p-5">
               <div>
@@ -192,13 +192,13 @@ export const SheetSetupModal: React.FC<SheetSetupModalProps> = ({
                   sebelumnya.
                 </p>
 
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <input
                     type="text"
                     value={sheetInput}
                     onChange={(e) => setSheetInput(e.target.value)}
                     placeholder="https://docs.google.com/spreadsheets/d/..."
-                    className="h-10 flex-1 rounded-md border border-slate-300 px-3 font-mono text-xs text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                    className="h-10 min-w-0 flex-1 rounded-md border border-slate-300 px-3 font-mono text-xs text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                   />
                   <button
                     type="button"

@@ -61,13 +61,17 @@ import {
   appendPriceRow,
   createPriceSheetTab,
   createSippinSlowSpreadsheet,
+  createStoreSettingsTab,
   deletePriceRow,
   extractSpreadsheetGid,
   extractSpreadsheetId,
   fetchSpreadsheetMetadata,
   findPriceSheetTab,
+  findStoreSettingsTab,
   readPriceSheet,
   readSheetValues,
+  readStoreSettingsSheet,
+  saveStoreSettingsSheet,
   setOrderDeletedStatus,
   setPriceItemActiveStatus,
   SheetsApiError,
@@ -155,6 +159,7 @@ interface TabSnapshot {
   groupedOrders: GroupedOrder[];
   priceSheetData: PriceSheetData | null;
   bookkeepingBundle: BookkeepingBundle | null;
+  paymentSettings?: PaymentSettings | null;
   lastSyncIso: string | null;
 }
 
@@ -170,6 +175,7 @@ function loadTabSnapshot(): TabSnapshot | null {
         : [],
       priceSheetData: parsed.priceSheetData ?? null,
       bookkeepingBundle: parsed.bookkeepingBundle ?? null,
+      paymentSettings: parsed.paymentSettings ?? null,
       lastSyncIso:
         typeof parsed.lastSyncIso === 'string' ? parsed.lastSyncIso : null,
     };
@@ -283,6 +289,11 @@ export default function App() {
   const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>(() =>
     loadPaymentSettings()
   );
+  const paymentSettingsRef = useRef<PaymentSettings>(paymentSettings);
+  useEffect(() => {
+    paymentSettingsRef.current = paymentSettings;
+  }, [paymentSettings]);
+  const lastMetaRefreshAtRef = useRef<number>(0);
   const [invoiceOrder, setInvoiceOrder] = useState<GroupedOrder | null>(null);
   const [priceSettingsOpen, setPriceSettingsOpen] = useState(false);
   const [hasStaticQris, setHasStaticQris] = useState(false);
@@ -385,6 +396,9 @@ export default function App() {
           if (snapshot.bookkeepingBundle) {
             setBookkeepingBundle(snapshot.bookkeepingBundle);
           }
+          if (snapshot.paymentSettings) {
+            setPaymentSettings(snapshot.paymentSettings);
+          }
           setLastSyncAt(
             snapshot.lastSyncIso ? new Date(snapshot.lastSyncIso) : null
           );
@@ -444,16 +458,57 @@ export default function App() {
       }
       setSyncError(null);
       try {
-        const priceTab = findPriceSheetTab(conn);
+        let activeConn = conn;
+        let storeSettingsTab = findStoreSettingsTab(activeConn);
+        const shouldRefreshMeta =
+          !silent ||
+          (!storeSettingsTab &&
+            Date.now() - lastMetaRefreshAtRef.current > 60_000);
+
+        if (shouldRefreshMeta) {
+          try {
+            const freshMeta = await fetchSpreadsheetMetadata(
+              token,
+              conn.spreadsheetId,
+              conn.sheetName,
+              conn.sheetId
+            );
+            lastMetaRefreshAtRef.current = Date.now();
+            const prevKey = activeConn.availableSheets
+              .map((s) => `${s.sheetId}:${s.title}`)
+              .join('|');
+            const nextKey = freshMeta.availableSheets
+              .map((s) => `${s.sheetId}:${s.title}`)
+              .join('|');
+            if (
+              prevKey !== nextKey ||
+              freshMeta.spreadsheetTitle !== activeConn.spreadsheetTitle
+            ) {
+              skipEffectSyncRef.current = true;
+              setSheetConnection(freshMeta);
+              localStorage.setItem(STORAGE_SHEET_KEY, JSON.stringify(freshMeta));
+            }
+            activeConn = freshMeta;
+            storeSettingsTab = findStoreSettingsTab(activeConn);
+          } catch (metaErr) {
+            if (metaErr instanceof SheetsApiError && metaErr.status === 401) {
+              throw metaErr;
+            }
+          }
+        }
+
+        const priceTab = findPriceSheetTab(activeConn);
         let activeBkConn = bookkeepingConnRef.current;
 
-        if (!activeBkConn && hasAnyBookkeepingTab(conn.availableSheets)) {
-          const detected = detectBookkeepingTabsInSheets(conn.availableSheets);
+        if (!activeBkConn && hasAnyBookkeepingTab(activeConn.availableSheets)) {
+          const detected = detectBookkeepingTabsInSheets(
+            activeConn.availableSheets
+          );
           activeBkConn = {
             mode: 'same_sheet',
-            spreadsheetId: conn.spreadsheetId,
-            spreadsheetTitle: conn.spreadsheetTitle,
-            availableSheets: conn.availableSheets,
+            spreadsheetId: activeConn.spreadsheetId,
+            spreadsheetTitle: activeConn.spreadsheetTitle,
+            availableSheets: activeConn.availableSheets,
             tabs: {
               finance: detected.finance ?? DEFAULT_BOOKKEEPING_TABS.finance,
               stock: detected.stock ?? DEFAULT_BOOKKEEPING_TABS.stock,
@@ -464,23 +519,40 @@ export default function App() {
           saveBookkeepingConnection(activeBkConn);
         }
 
-        const [values, priceData, bkRes] = await Promise.all([
-          readSheetValues(token, conn.spreadsheetId, conn.sheetName),
-          priceTab
-            ? readPriceSheet(token, conn.spreadsheetId, priceTab).catch(
-                () => null
-              )
-            : Promise.resolve(null),
-          activeBkConn
-            ? readBookkeepingBundle(token, activeBkConn).catch(() => null)
-            : Promise.resolve(null),
-        ]);
+        const [values, priceData, bkRes, syncedStoreSettings] =
+          await Promise.all([
+            readSheetValues(
+              token,
+              activeConn.spreadsheetId,
+              activeConn.sheetName
+            ),
+            priceTab
+              ? readPriceSheet(token, activeConn.spreadsheetId, priceTab).catch(
+                  () => null
+                )
+              : Promise.resolve(null),
+            activeBkConn
+              ? readBookkeepingBundle(token, activeBkConn).catch(() => null)
+              : Promise.resolve(null),
+            storeSettingsTab
+              ? readStoreSettingsSheet(
+                  token,
+                  activeConn.spreadsheetId,
+                  storeSettingsTab
+                ).catch(() => null)
+              : Promise.resolve(null),
+          ]);
         const parsed = parseSheetValues(values);
         const syncedAt = new Date();
         const nextBkBundle = bkRes?.bundle ?? EMPTY_BOOKKEEPING_BUNDLE;
 
         if (bkRes?.refreshedConnection) {
           saveBookkeepingConnection(bkRes.refreshedConnection);
+        }
+
+        if (syncedStoreSettings) {
+          setPaymentSettings(syncedStoreSettings);
+          savePaymentSettings(syncedStoreSettings);
         }
 
         setOrderRows(parsed.orderRows);
@@ -495,6 +567,7 @@ export default function App() {
           groupedOrders: parsed.groupedOrders,
           priceSheetData: priceData,
           bookkeepingBundle: activeBkConn ? nextBkBundle : null,
+          paymentSettings: syncedStoreSettings ?? paymentSettingsRef.current,
           lastSyncIso: syncedAt.toISOString(),
         });
       } catch (err) {
@@ -541,6 +614,7 @@ export default function App() {
         groupedOrders,
         priceSheetData,
         bookkeepingBundle: res.bundle,
+        paymentSettings: paymentSettingsRef.current,
         lastSyncIso: new Date().toISOString(),
       });
     },
@@ -1037,14 +1111,66 @@ export default function App() {
     });
   };
 
-  const handleSavePriceSettings = (
+  const handleSavePriceSettings = async (
     prices: MenuPriceMap,
     settings: PaymentSettings
   ) => {
     setMenuPrices(prices);
-    setPaymentSettings(settings);
     saveMenuPrices(prices);
+
+    if (!sheetConnection) {
+      setPaymentSettings(settings);
+      savePaymentSettings(settings);
+      return;
+    }
+
+    const token = await ensureSheetsAccessToken();
+    let workingConn = sheetConnection;
+    let storeTab = findStoreSettingsTab(workingConn);
+
+    if (!storeTab) {
+      const freshMeta = await fetchSpreadsheetMetadata(
+        token,
+        workingConn.spreadsheetId,
+        workingConn.sheetName,
+        workingConn.sheetId
+      );
+      workingConn = freshMeta;
+      storeTab = findStoreSettingsTab(workingConn);
+
+      if (!storeTab) {
+        const createdTab = await createStoreSettingsTab(
+          token,
+          workingConn.spreadsheetId
+        );
+        storeTab = createdTab;
+        const alreadyListed = workingConn.availableSheets.some(
+          (s) =>
+            s.title === createdTab.title || s.sheetId === createdTab.sheetId
+        );
+        if (!alreadyListed) {
+          workingConn = {
+            ...workingConn,
+            availableSheets: [...workingConn.availableSheets, createdTab],
+          };
+        }
+      }
+
+      skipEffectSyncRef.current = true;
+      setSheetConnection(workingConn);
+      localStorage.setItem(STORAGE_SHEET_KEY, JSON.stringify(workingConn));
+    }
+
+    await saveStoreSettingsSheet(
+      token,
+      workingConn.spreadsheetId,
+      storeTab.title,
+      settings
+    );
+
+    setPaymentSettings(settings);
     savePaymentSettings(settings);
+    await syncFromLiveSheet(workingConn, token, true);
   };
 
   const handleCreatePriceSheetTab = () => {
@@ -1745,7 +1871,7 @@ export default function App() {
 
   return (
     <>
-      <div className="flex min-h-screen bg-slate-50 text-slate-900 print:hidden">
+      <div className="flex min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 print:hidden">
       {/* Mobile Sidebar Backdrop */}
       {mobileNavOpen && (
         <div
@@ -2006,26 +2132,26 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Header Bar (3-zone contract) */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-6 border-b border-slate-200 bg-white px-4 sm:px-8">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:h-16 sm:gap-6 sm:px-8">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label="Buka navigasi"
-              className="rounded-md p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+              className="shrink-0 rounded-md p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
             <div className="flex min-w-0 items-center gap-2 text-sm">
               <span className="hidden text-slate-400 sm:inline">SippinSlow</span>
               <span className="hidden text-slate-300 sm:inline">/</span>
-              <h1 className="truncate font-display text-base font-semibold text-slate-900">
+              <h1 className="truncate font-display text-sm font-semibold text-slate-900 sm:text-base">
                 {tabTitles[activeTab]}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-4 shrink-0">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-4">
             <div className="hidden items-center gap-2 text-xs text-slate-500 md:flex">
               <span>
                 {hasConnectedSheet
@@ -2052,7 +2178,8 @@ export default function App() {
                 type="button"
                 onClick={() => syncFromLiveSheet(sheetConnection, accessToken)}
                 disabled={isSyncing}
-                className="flex h-9 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                aria-label="Sinkronkan spreadsheet"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white px-0 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap sm:w-auto sm:gap-1.5 sm:px-3"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`}
@@ -2071,7 +2198,7 @@ export default function App() {
                 setEditingOrder(null);
                 setOrderModalOpen(true);
               }}
-              className="flex h-10 items-center gap-2 rounded-md bg-emerald-700 px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 whitespace-nowrap shrink-0"
+              className="flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-emerald-700 px-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 whitespace-nowrap sm:h-10 sm:gap-2 sm:px-5 sm:text-sm"
             >
               <Plus className="h-4 w-4 stroke-[2.5]" />
               Catat Order
@@ -2185,41 +2312,41 @@ export default function App() {
         )}
 
         {/* Viewport Body */}
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-8">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-8 sm:py-6">
           {activeTab === 'orders' && (
-            <div className="space-y-6">
+            <div className="space-y-5 sm:space-y-6">
               {/* Summary Strip */}
               <div className="grid grid-cols-2 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-                <div className="p-4">
+                <div className="min-w-0 p-3.5 sm:p-4">
                   <div className="text-xs text-slate-500">Pesanan Aktif</div>
-                  <div className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+                  <div className="mt-1 font-mono text-lg font-semibold text-slate-900 tabular-nums sm:text-2xl">
                     {summaryMetrics.activeCount}
                   </div>
                   <div className="mt-1 text-xs text-slate-500 tabular-nums">
                     ID berikutnya #{nextOrderId}
                   </div>
                 </div>
-                <div className="p-4">
+                <div className="min-w-0 p-3.5 sm:p-4">
                   <div className="text-xs text-slate-500">Total Item Terjual</div>
-                  <div className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+                  <div className="mt-1 font-mono text-lg font-semibold text-slate-900 tabular-nums sm:text-2xl">
                     {summaryMetrics.totalBottles}
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
                     Semua kemasan &amp; es batu
                   </div>
                 </div>
-                <div className="p-4">
+                <div className="min-w-0 p-3.5 sm:p-4">
                   <div className="text-xs text-slate-500">Metode Kirim</div>
-                  <div className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+                  <div className="mt-1 font-mono text-lg font-semibold text-slate-900 tabular-nums sm:text-2xl">
                     {summaryMetrics.deliveryCount}
                   </div>
                   <div className="mt-1 text-xs text-slate-500 tabular-nums">
                     Delivery · {summaryMetrics.pickupCount} Ambil sendiri
                   </div>
                 </div>
-                <div className="p-4">
+                <div className="min-w-0 p-3.5 sm:p-4">
                   <div className="text-xs text-slate-500">Total Ongkir</div>
-                  <div className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+                  <div className="mt-1 break-words font-mono text-lg font-semibold text-slate-900 tabular-nums sm:text-2xl">
                     {formatRupiah(summaryMetrics.totalFee)}
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
@@ -2230,7 +2357,7 @@ export default function App() {
 
               {/* Filter Toolbar */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-1 rounded-md bg-slate-200/70 p-1">
+                <div className="flex w-full flex-wrap items-center gap-1 rounded-md bg-slate-200/70 p-1 sm:w-auto">
                   {(
                     [
                       ['active', 'Semua Aktif'],
@@ -2243,7 +2370,7 @@ export default function App() {
                       key={key}
                       type="button"
                       onClick={() => setOrderFilter(key)}
-                      className={`h-8 rounded px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+                      className={`h-8 flex-1 rounded px-2.5 text-xs font-medium transition-colors whitespace-nowrap sm:flex-initial sm:px-3 ${
                         orderFilter === key
                           ? 'bg-white text-slate-900 shadow-sm'
                           : 'text-slate-600 hover:text-slate-900'
@@ -2254,8 +2381,8 @@ export default function App() {
                   ))}
                 </div>
 
-                <div className="flex flex-1 flex-wrap items-center justify-end gap-2 min-w-[260px]">
-                  <div className="relative flex-1 min-w-[200px] max-w-xs">
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-1 sm:flex-row sm:items-center sm:justify-end">
+                  <div className="relative w-full sm:flex-1 sm:max-w-xs">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input
                       type="text"
@@ -2269,7 +2396,7 @@ export default function App() {
                     value={dateFilter}
                     onChange={(e) => setDateFilter(e.target.value)}
                     aria-label="Filter tanggal pesanan"
-                    className="h-9 rounded-md border border-slate-300 bg-white px-3 font-mono text-xs text-slate-800 focus:border-slate-900 focus:outline-none"
+                    className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 font-mono text-xs text-slate-800 focus:border-slate-900 focus:outline-none sm:w-auto"
                   >
                     <option value="ALL">Semua Tanggal</option>
                     {availableDates.includes(todayIso) && (
@@ -2365,11 +2492,11 @@ export default function App() {
                     return (
                       <article
                         key={order.id}
-                        className={`p-5 transition-colors hover:bg-slate-50/70 ${
+                        className={`p-4 transition-colors hover:bg-slate-50/70 sm:p-5 ${
                           order.isDeleted ? 'bg-red-50/20' : ''
                         }`}
                       >
-                        <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="flex flex-col gap-3.5 md:flex-row md:items-start md:justify-between md:gap-4">
                           <div className="min-w-0 flex-1 space-y-2">
                             {/* Clean unboxed metadata row */}
                             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -2465,7 +2592,7 @@ export default function App() {
                           </div>
 
                           {/* Row Actions */}
-                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:shrink-0 md:justify-end">
                             <button
                               type="button"
                               onClick={() => setInvoiceOrder(order)}

@@ -112,11 +112,11 @@ export const BookkeepingSetupModal: React.FC<BookkeepingSetupModalProps> = ({
       aria-labelledby="bookkeeping-setup-title"
     >
       <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <div>
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="min-w-0">
             <h2
               id="bookkeeping-setup-title"
-              className="text-base font-semibold text-slate-900"
+              className="truncate text-base font-semibold text-slate-900"
             >
               Penyimpanan Spreadsheet Pembukuan &amp; Stok
             </h2>
@@ -130,13 +130,13 @@ export const BookkeepingSetupModal: React.FC<BookkeepingSetupModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup pengaturan pembukuan"
-            className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto space-y-5 p-4 sm:p-6">
           {!hasAccessToken && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
               <span>
@@ -247,12 +247,12 @@ export const BookkeepingSetupModal: React.FC<BookkeepingSetupModalProps> = ({
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder="Nama spreadsheet baru..."
-                className="h-9 flex-1 min-w-[200px] rounded-md border border-slate-300 px-3 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="h-9 w-full min-w-0 rounded-md border border-slate-300 px-3 text-xs text-slate-900 focus:border-slate-900 focus:outline-none sm:flex-1 sm:min-w-[200px]"
               />
               <button
                 type="submit"
                 disabled={!hasAccessToken || busyAction !== null}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-700 px-4 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-emerald-700 px-4 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap sm:w-auto"
               >
                 <FilePlus2 className="h-3.5 w-3.5" />
                 {busyAction === 'separate'
@@ -283,12 +283,12 @@ export const BookkeepingSetupModal: React.FC<BookkeepingSetupModalProps> = ({
                 value={existingInput}
                 onChange={(e) => setExistingInput(e.target.value)}
                 placeholder="https://docs.google.com/spreadsheets/d/..."
-                className="h-9 flex-1 min-w-[200px] rounded-md border border-slate-300 px-3 font-mono text-xs text-slate-900 placeholder:font-sans focus:border-slate-900 focus:outline-none"
+                className="h-9 w-full min-w-0 rounded-md border border-slate-300 px-3 font-mono text-xs text-slate-900 placeholder:font-sans focus:border-slate-900 focus:outline-none sm:flex-1 sm:min-w-[200px]"
               />
               <button
                 type="submit"
                 disabled={!hasAccessToken || !existingInput.trim() || busyAction !== null}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap sm:w-auto"
               >
                 {busyAction === 'existing' ? 'Menghubungkan...' : 'Hubungkan'}
               </button>

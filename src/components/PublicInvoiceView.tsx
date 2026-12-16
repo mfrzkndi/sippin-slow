@@ -32,8 +32,8 @@ export const PublicInvoiceView: React.FC<PublicInvoiceViewProps> = ({
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 py-8 px-4 sm:px-6 print:bg-white print:p-0">
-      <div className="mx-auto mb-4 flex max-w-2xl items-center justify-between gap-3 print:hidden">
+    <div className="min-h-screen bg-slate-100 py-6 px-3 sm:py-8 sm:px-6 print:bg-white print:p-0">
+      <div className="mx-auto mb-4 flex max-w-2xl flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="font-display text-sm font-semibold text-slate-700">
           {payload.storeName} · Invoice Resmi
         </div>
@@ -41,7 +41,7 @@ export const PublicInvoiceView: React.FC<PublicInvoiceViewProps> = ({
         <button
           type="button"
           onClick={() => window.print()}
-          className="inline-flex h-9 items-center gap-1.5 rounded-md bg-slate-900 px-4 text-xs font-medium text-white hover:bg-slate-800"
+          className="inline-flex h-9 items-center gap-1.5 rounded-md bg-slate-900 px-4 text-xs font-medium text-white hover:bg-slate-800 whitespace-nowrap shrink-0"
         >
           <Printer className="h-3.5 w-3.5" />
           Cetak / Simpan PDF

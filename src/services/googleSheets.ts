@@ -1,4 +1,5 @@
 import {
+  PaymentSettings,
   PriceItemDraft,
   PriceSheetData,
   PriceSheetItem,
@@ -7,6 +8,8 @@ import {
   SheetConnection,
   SheetTabInfo,
 } from '../types/order';
+import { DEFAULT_PAYMENT_SETTINGS } from '../utils/invoiceUtils';
+import { sanitizeSafeImageSrc } from '../utils/qrisUtils';
 
 const SHEETS_API_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 
@@ -849,6 +852,237 @@ export async function deletePriceRow(
             },
           },
         ],
+      }),
+    }
+  );
+}
+
+export const STORE_SETTINGS_TAB_NAME = 'pengaturan_toko';
+
+export function findStoreSettingsTab(
+  conn: SheetConnection | null
+): SheetTabInfo | null {
+  if (!conn) return null;
+  const exact = conn.availableSheets.find(
+    (s) => s.title.trim().toLowerCase() === STORE_SETTINGS_TAB_NAME
+  );
+  if (exact) return exact;
+  return (
+    conn.availableSheets.find((s) =>
+      ['pengaturan toko', 'store_settings', 'identitas_toko', 'pengaturan'].includes(
+        s.title.trim().toLowerCase()
+      )
+    ) ?? null
+  );
+}
+
+export async function createStoreSettingsTab(
+  token: string,
+  spreadsheetId: string
+): Promise<SheetTabInfo> {
+  try {
+    const res = await sheetsFetch<{
+      replies: Array<{
+        addSheet?: { properties: { sheetId: number; title: string } };
+      }>;
+    }>(`${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`, token, {
+      method: 'POST',
+      body: JSON.stringify({
+        requests: [
+          {
+            addSheet: {
+              properties: {
+                title: STORE_SETTINGS_TAB_NAME,
+                gridProperties: { frozenRowCount: 1 },
+              },
+            },
+          },
+        ],
+      }),
+    });
+
+    const props = res.replies?.[0]?.addSheet?.properties ?? {
+      sheetId: 0,
+      title: STORE_SETTINGS_TAB_NAME,
+    };
+
+    await sheetsFetch(
+      `${SHEETS_API_BASE}/${encodeURIComponent(
+        spreadsheetId
+      )}/values/${encodeURIComponent(`'${props.title}'!A1:B1`)}?valueInputOption=RAW`,
+      token,
+      {
+        method: 'PUT',
+        body: JSON.stringify({
+          majorDimension: 'ROWS',
+          values: [['key', 'value']],
+        }),
+      }
+    );
+
+    return {
+      sheetId: props.sheetId,
+      title: props.title,
+    };
+  } catch (err) {
+    if (err instanceof SheetsApiError && err.status === 400) {
+      const freshMeta = await fetchSpreadsheetMetadata(token, spreadsheetId);
+      const existing = findStoreSettingsTab(freshMeta);
+      if (existing) return existing;
+    }
+    throw err;
+  }
+}
+
+export async function readStoreSettingsSheet(
+  token: string,
+  spreadsheetId: string,
+  tab: SheetTabInfo
+): Promise<PaymentSettings | null> {
+  const range = `${quoteSheetName(tab.title)}!A:B`;
+  const data = await sheetsFetch<{ values?: string[][] }>(
+    `${SHEETS_API_BASE}/${encodeURIComponent(
+      spreadsheetId
+    )}/values/${encodeURIComponent(range)}?valueRenderOption=FORMATTED_VALUE`,
+    token
+  );
+
+  const rawRows = data.values ?? [];
+  if (rawRows.length === 0) return null;
+
+  const map = new Map<string, string>();
+  rawRows.forEach((row, index) => {
+    const key = String(row?.[0] ?? '').trim();
+    const val = String(row?.[1] ?? '');
+    if (!key) return;
+    if (
+      index === 0 &&
+      key.toLowerCase() === 'key' &&
+      val.trim().toLowerCase() === 'value'
+    ) {
+      return;
+    }
+    map.set(key, val);
+  });
+
+  const hasKnownKey =
+    map.has('storeName') ||
+    map.has('storeTagline') ||
+    map.has('storeWhatsapp') ||
+    map.has('bankInfo') ||
+    map.has('preferStaticQris') ||
+    map.has('qrisPayload') ||
+    map.has('qrisImageDataUrl') ||
+    map.has('qrisImageDataUrl_0');
+
+  if (!hasKnownKey) return null;
+
+  let rawQrisImage = map.get('qrisImageDataUrl') ?? '';
+  if (!rawQrisImage && map.has('qrisImageDataUrl_0')) {
+    const chunks: string[] = [];
+    for (let idx = 0; idx < 25; idx++) {
+      const chunk = map.get(`qrisImageDataUrl_${idx}`);
+      if (chunk === undefined) break;
+      chunks.push(chunk);
+    }
+    rawQrisImage = chunks.join('');
+  }
+
+  const preferRaw = (map.get('preferStaticQris') ?? '').trim().toLowerCase();
+  const preferStaticQris =
+    preferRaw === ''
+      ? DEFAULT_PAYMENT_SETTINGS.preferStaticQris ?? true
+      : !['false', '0', 'no', 'tidak'].includes(preferRaw);
+
+  return {
+    storeName: map.has('storeName')
+      ? map.get('storeName')!.trim() || DEFAULT_PAYMENT_SETTINGS.storeName
+      : DEFAULT_PAYMENT_SETTINGS.storeName,
+    storeTagline: map.has('storeTagline')
+      ? map.get('storeTagline')!
+      : DEFAULT_PAYMENT_SETTINGS.storeTagline,
+    storeWhatsapp: map.has('storeWhatsapp')
+      ? map.get('storeWhatsapp')!.trim()
+      : DEFAULT_PAYMENT_SETTINGS.storeWhatsapp,
+    bankInfo: map.has('bankInfo')
+      ? map.get('bankInfo')!
+      : DEFAULT_PAYMENT_SETTINGS.bankInfo,
+    qrisImageDataUrl: sanitizeSafeImageSrc(rawQrisImage),
+    qrisPayload: (map.get('qrisPayload') ?? '').trim(),
+    preferStaticQris,
+  };
+}
+
+export async function saveStoreSettingsSheet(
+  token: string,
+  spreadsheetId: string,
+  tabTitle: string,
+  settings: PaymentSettings
+): Promise<void> {
+  const safeQrisImage = sanitizeSafeImageSrc(settings.qrisImageDataUrl);
+  const rows: string[][] = [
+    ['key', 'value'],
+    [
+      'storeName',
+      (settings.storeName ?? '').trim() || DEFAULT_PAYMENT_SETTINGS.storeName,
+    ],
+    ['storeTagline', settings.storeTagline ?? ''],
+    ['storeWhatsapp', (settings.storeWhatsapp ?? '').trim()],
+    ['bankInfo', settings.bankInfo ?? ''],
+    [
+      'preferStaticQris',
+      settings.preferStaticQris === false ? 'false' : 'true',
+    ],
+    ['qrisPayload', (settings.qrisPayload ?? '').trim()],
+  ];
+
+  const CHUNK_SIZE = 40_000;
+  const MAX_QRIS_CHARS = 500_000;
+  if (!safeQrisImage) {
+    rows.push(['qrisImageDataUrl', '']);
+  } else if (safeQrisImage.length <= CHUNK_SIZE) {
+    rows.push(['qrisImageDataUrl', safeQrisImage]);
+  } else if (safeQrisImage.length <= MAX_QRIS_CHARS) {
+    for (
+      let i = 0, chunkIdx = 0;
+      i < safeQrisImage.length;
+      i += CHUNK_SIZE, chunkIdx++
+    ) {
+      rows.push([
+        `qrisImageDataUrl_${chunkIdx}`,
+        safeQrisImage.slice(i, i + CHUNK_SIZE),
+      ]);
+    }
+  } else {
+    rows.push(['qrisImageDataUrl', '']);
+  }
+
+  rows.push(['updatedAt', new Date().toISOString()]);
+
+  const quoted = quoteSheetName(tabTitle);
+  await sheetsFetch(
+    `${SHEETS_API_BASE}/${encodeURIComponent(
+      spreadsheetId
+    )}/values/${encodeURIComponent(`${quoted}!A:B`)}:clear`,
+    token,
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }
+  );
+
+  await sheetsFetch(
+    `${SHEETS_API_BASE}/${encodeURIComponent(
+      spreadsheetId
+    )}/values/${encodeURIComponent(
+      `${quoted}!A1:B${rows.length}`
+    )}?valueInputOption=RAW`,
+    token,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        majorDimension: 'ROWS',
+        values: rows,
       }),
     }
   );

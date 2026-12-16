@@ -540,7 +540,7 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <button
             type="button"
             onClick={onOpenSetupModal}
@@ -579,7 +579,7 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
 
       {/* Sub-Tabs & Date Range */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1 rounded-md bg-slate-200/70 p-1">
+        <div className="flex w-full flex-wrap items-center gap-1 rounded-md bg-slate-200/70 p-1 sm:w-auto">
           {(
             [
               ['ledger', 'Buku Kas (In & Out)'],
@@ -591,7 +591,7 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
               key={key}
               type="button"
               onClick={() => setSubTab(key)}
-              className={`h-8 rounded px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`h-8 flex-1 rounded px-2.5 text-xs font-medium transition-colors whitespace-nowrap sm:flex-initial sm:px-3 ${
                 subTab === key
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -602,8 +602,8 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap items-center gap-1 rounded-md border border-slate-200 bg-white p-1">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="flex w-full flex-wrap items-center gap-1 rounded-md border border-slate-200 bg-white p-1 sm:w-auto">
             {(
               [
                 ['all', 'Semua'],
@@ -617,22 +617,22 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                 key={key}
                 type="button"
                 onClick={() => applyDatePreset(key)}
-                className="h-7 rounded px-2.5 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 whitespace-nowrap"
+                className="h-7 flex-1 rounded px-2 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 whitespace-nowrap sm:flex-initial sm:px-2.5"
               >
                 {label}
               </button>
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 rounded-md border border-slate-300 bg-white px-2.5 py-1">
-            <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+          <div className="flex w-full flex-wrap items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1 sm:w-auto sm:gap-2">
+            <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-400" />
             <input
               type="date"
               aria-label="Tanggal mulai keuangan"
               value={startDate}
               max={endDate || undefined}
               onChange={(e) => setStartDate(e.target.value)}
-              className="h-7 bg-transparent font-mono text-xs text-slate-900 focus:outline-none"
+              className="h-7 min-w-0 flex-1 bg-transparent font-mono text-xs text-slate-900 focus:outline-none sm:flex-initial"
             />
             <span className="text-xs text-slate-400">–</span>
             <input
@@ -641,7 +641,7 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
               value={endDate}
               min={startDate || undefined}
               onChange={(e) => setEndDate(e.target.value)}
-              className="h-7 bg-transparent font-mono text-xs text-slate-900 focus:outline-none"
+              className="h-7 min-w-0 flex-1 bg-transparent font-mono text-xs text-slate-900 focus:outline-none sm:flex-initial"
             />
             {hasDateFilter && (
               <button
@@ -659,9 +659,9 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
 
       {/* KPI Financial Strip */}
       <div className="grid grid-cols-1 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
-        <div className="p-4">
+        <div className="min-w-0 p-3.5 sm:p-4">
           <div className="text-xs text-slate-500">Total Pemasukan (In)</div>
-          <div className="mt-1 font-mono text-2xl font-semibold text-emerald-700 tabular-nums">
+          <div className="mt-1 break-words font-mono text-lg font-semibold text-emerald-700 tabular-nums sm:text-2xl">
             {formatRupiah(metrics.totalIn)}
           </div>
           <div className="mt-1 text-xs text-slate-500 tabular-nums">
@@ -669,9 +669,9 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
           </div>
         </div>
 
-        <div className="p-4">
+        <div className="min-w-0 p-3.5 sm:p-4">
           <div className="text-xs text-slate-500">Total Pengeluaran (Out)</div>
-          <div className="mt-1 font-mono text-2xl font-semibold text-red-600 tabular-nums">
+          <div className="mt-1 break-words font-mono text-lg font-semibold text-red-600 tabular-nums sm:text-2xl">
             {formatRupiah(metrics.totalOut)}
           </div>
           <div className="mt-1 text-xs text-slate-500 tabular-nums">
@@ -679,10 +679,10 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
           </div>
         </div>
 
-        <div className="p-4">
+        <div className="min-w-0 p-3.5 sm:p-4">
           <div className="text-xs text-slate-500">Arus Kas Bersih</div>
           <div
-            className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${
+            className={`mt-1 break-words font-mono text-lg font-semibold tabular-nums sm:text-2xl ${
               metrics.netCashflow < 0 ? 'text-red-600' : 'text-slate-900'
             }`}
           >
@@ -744,17 +744,18 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
               </div>
             </div>
 
-            <div className="p-5">
+            <div className="p-4 sm:p-5">
               {metrics.dailySeries.length === 0 ? (
                 <div className="flex h-44 items-center justify-center text-xs text-slate-500">
                   Belum ada catatan arus kas pada rentang tanggal yang dipilih.
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="relative h-52 w-full">
-                    <svg
-                      viewBox="0 0 840 200"
-                      className="h-full w-full overflow-visible"
+                  <div className="overflow-x-auto pb-1">
+                    <div className="relative h-52 min-w-[480px] w-full">
+                      <svg
+                        viewBox="0 0 840 200"
+                        className="h-full w-full overflow-visible"
                       role="img"
                       aria-label="Grafik Arus Kas Harian"
                     >
@@ -853,6 +854,7 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                         );
                       })}
                     </svg>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-600">
@@ -891,7 +893,7 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
 
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-white p-1">
+              <div className="flex w-full flex-wrap items-center gap-1 rounded-md border border-slate-200 bg-white p-1 sm:w-auto">
                 {(
                   [
                     ['ALL', 'Semua'],
@@ -903,7 +905,7 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                     key={key}
                     type="button"
                     onClick={() => setTypeFilter(key)}
-                    className={`h-7 rounded px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`h-7 flex-1 rounded px-2.5 text-xs font-medium transition-colors whitespace-nowrap sm:flex-initial ${
                       typeFilter === key
                         ? 'bg-slate-900 text-white'
                         : 'text-slate-600 hover:text-slate-900'
@@ -914,12 +916,12 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                 <select
                   value={categoryFilter}
                   onChange={(e) => setCategoryFilter(e.target.value)}
                   aria-label="Filter kategori keuangan"
-                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-slate-900 focus:outline-none"
+                  className="h-9 min-w-[135px] flex-1 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-slate-900 focus:outline-none sm:flex-initial"
                 >
                   <option value="ALL">Semua Kategori</option>
                   {availableCategories.map((cat) => (
@@ -933,7 +935,7 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                   value={accountFilter}
                   onChange={(e) => setAccountFilter(e.target.value)}
                   aria-label="Filter akun kas"
-                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-slate-900 focus:outline-none"
+                  className="h-9 min-w-[135px] flex-1 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-slate-900 focus:outline-none sm:flex-initial"
                 >
                   <option value="ALL">Semua Akun Kas</option>
                   {availableAccounts.map((acc) => (
@@ -943,14 +945,14 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                   ))}
                 </select>
 
-                <div className="relative">
+                <div className="relative w-full sm:w-56">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Cari deskripsi, order, catatan..."
-                    className="h-9 w-56 rounded-md border border-slate-300 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                    className="h-9 w-full rounded-md border border-slate-300 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                   />
                 </div>
               </div>
@@ -1216,19 +1218,19 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
 
       {/* Sub-Tab 3: Sync from Orders */}
       {subTab === 'sync_orders' && (
-        <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
+        <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">
                 Tarik Pemasukan Otomatis dari Daftar Order
               </h3>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <select
                 value={syncAkun}
                 onChange={(e) => setSyncAkun(e.target.value)}
                 aria-label="Akun kas tujuan"
-                className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800"
+                className="h-9 flex-1 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 sm:flex-initial"
               >
                 {CASH_ACCOUNTS.map((a) => (
                   <option key={a} value={a}>
@@ -1240,7 +1242,7 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                 value={syncMetode}
                 onChange={(e) => setSyncMetode(e.target.value)}
                 aria-label="Metode pembayaran"
-                className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800"
+                className="h-9 flex-1 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 sm:flex-initial"
               >
                 {PAYMENT_METHODS.map((m) => (
                   <option key={m} value={m}>
@@ -1252,7 +1254,7 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                 type="button"
                 disabled={selectedOrderIds.length === 0 || isSyncing}
                 onClick={handleBatchSyncOrders}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-700 px-4 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-emerald-700 px-4 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap sm:w-auto"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Catat {selectedOrderIds.length} Order Terpilih
@@ -1349,16 +1351,16 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
       {/* Transaction Form Modal */}
       {formOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="finance-form-title"
         >
-          <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+          <div className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
               <h3
                 id="finance-form-title"
-                className="text-base font-semibold text-slate-900"
+                className="truncate pr-2 text-base font-semibold text-slate-900"
               >
                 {editingEntry
                   ? `Edit Transaksi #${editingEntry.id}`
@@ -1368,13 +1370,16 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                 type="button"
                 onClick={() => setFormOpen(false)}
                 aria-label="Tutup form"
-                className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitForm} className="space-y-4 p-6 text-xs">
+            <form
+              onSubmit={handleSubmitForm}
+              className="flex-1 overflow-y-auto space-y-4 p-4 text-xs sm:p-6"
+            >
               <div className="grid grid-cols-2 gap-2 rounded-md bg-slate-100 p-1">
                 <button
                   type="button"

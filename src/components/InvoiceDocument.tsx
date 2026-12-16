@@ -67,7 +67,7 @@ export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
     !isPaid && (Boolean(payload.bankInfo.trim()) || Boolean(activeQrisSrc));
 
   return (
-    <div className="mx-auto w-full max-w-2xl rounded-lg border border-slate-200 bg-white p-6 text-slate-900 sm:p-10 print:border-0 print:p-0 print:shadow-none">
+    <div className="mx-auto w-full max-w-2xl rounded-lg border border-slate-200 bg-white p-4 text-slate-900 sm:p-10 print:border-0 print:p-0 print:shadow-none">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-6 border-b border-slate-200 pb-6">
         <div>
@@ -167,7 +167,8 @@ export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
 
       {/* Items Table */}
       <div className="py-6">
-        <table className="w-full text-left text-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
           <thead>
             <tr className="border-b border-slate-200 text-slate-500">
               <th className="pb-3 font-medium">Item Menu</th>
@@ -226,6 +227,7 @@ export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
             )}
           </tbody>
         </table>
+        </div>
 
         {/* Totals Summary */}
         {(payload.showPrices || payload.deliveryFee > 0) && (

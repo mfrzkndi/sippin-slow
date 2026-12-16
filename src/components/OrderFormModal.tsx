@@ -171,11 +171,11 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
       aria-labelledby="order-form-title"
     >
       <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <div>
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="min-w-0">
             <h2
               id="order-form-title"
-              className="text-lg font-semibold text-slate-900"
+              className="truncate text-base font-semibold text-slate-900 sm:text-lg"
             >
               {editingOrder
                 ? `Edit Order #${editingOrder.id}`
@@ -189,7 +189,7 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup form"
-            className="rounded-md p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+            className="shrink-0 rounded-md p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-5 w-5" />
           </button>
@@ -197,7 +197,7 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
 
         <form
           onSubmit={handleSubmit}
-          className="flex-1 overflow-y-auto px-6 py-5"
+          className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
         >
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Left column: Menu Picker */}
@@ -257,12 +257,12 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
                     }
                   }}
                   placeholder="Tambah nama item kustom (misal: MATCHA LATTE 250ML)"
-                  className="h-10 flex-1 rounded-md border border-slate-300 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                  className="h-10 min-w-0 flex-1 rounded-md border border-slate-300 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleAddCustomItem}
-                  className="h-10 rounded-md border border-slate-300 bg-slate-50 px-4 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0"
+                  className="h-10 rounded-md border border-slate-300 bg-slate-50 px-3.5 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0 sm:px-4"
                 >
                   + Item
                 </button>
@@ -547,7 +547,7 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
             </div>
           )}
 
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-4">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 sm:gap-4">
             <div className="text-xs text-slate-500">
               Akan menulis{' '}
               <span className="font-mono font-semibold text-slate-800 tabular-nums">
@@ -558,17 +558,17 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
                 #{activeOrderId}
               </span>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex w-full items-center justify-end gap-2 sm:w-auto sm:gap-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="h-10 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                className="h-10 flex-1 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap sm:flex-initial"
               >
                 Batal
               </button>
               <button
                 type="submit"
-                className="h-10 rounded-md bg-slate-900 px-5 text-sm font-medium text-white transition-colors hover:bg-slate-800 whitespace-nowrap shrink-0"
+                className="h-10 flex-1 rounded-md bg-slate-900 px-4 text-sm font-medium text-white transition-colors hover:bg-slate-800 whitespace-nowrap sm:flex-initial sm:px-5"
               >
                 {editingOrder ? 'Simpan Perubahan' : 'Lanjut Konfirmasi'}
               </button>

@@ -41,7 +41,10 @@ interface PriceSettingsModalProps {
   menuPrices: MenuPriceMap;
   paymentSettings: PaymentSettings;
   knownMenuNames: string[];
-  onSaveLocalSettings: (prices: MenuPriceMap, settings: PaymentSettings) => void;
+  onSaveLocalSettings: (
+    prices: MenuPriceMap,
+    settings: PaymentSettings
+  ) => Promise<void> | void;
   onCreatePriceSheet: () => void;
   onAddPriceItem: (draft: PriceItemDraft) => void;
   onUpdatePriceItem: (item: PriceSheetItem, draft: PriceItemDraft) => void;
@@ -87,6 +90,9 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
   const [settingsDraft, setSettingsDraft] = useState<PaymentSettings>({
     ...paymentSettings,
   });
+  const [isStoreDirty, setIsStoreDirty] = useState(false);
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [saveSettingsError, setSaveSettingsError] = useState<string | null>(null);
 
   // Price sheet controls
   const [searchQuery, setSearchQuery] = useState('');
@@ -110,6 +116,11 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
   const [isProcessingQris, setIsProcessingQris] = useState(false);
   const [qrisUploadError, setQrisUploadError] = useState<string | null>(null);
   const [staticQrisUrl, setStaticQrisUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || isStoreDirty) return;
+    setSettingsDraft({ ...paymentSettings });
+  }, [isOpen, isStoreDirty, paymentSettings]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -156,10 +167,24 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
     ])
   );
 
-  const handleSubmitStoreSettings = (e: React.FormEvent) => {
+  const handleSubmitStoreSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSaveLocalSettings(pricesDraft, settingsDraft);
-    onClose();
+    if (isSavingSettings) return;
+    setIsSavingSettings(true);
+    setSaveSettingsError(null);
+    try {
+      await onSaveLocalSettings(pricesDraft, settingsDraft);
+      setIsStoreDirty(false);
+      onClose();
+    } catch (err) {
+      setSaveSettingsError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan & menyinkronkan pengaturan toko ke Google Sheets.'
+      );
+    } finally {
+      setIsSavingSettings(false);
+    }
   };
 
   const handleUploadQrisFile = async (
@@ -173,6 +198,7 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
     setQrisUploadError(null);
     try {
       const processed = await processUploadedQrisImage(file);
+      setIsStoreDirty(true);
       setSettingsDraft((prev) => ({
         ...prev,
         qrisImageDataUrl: processed.dataUrl,
@@ -255,15 +281,15 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
     >
       <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <div>
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="min-w-0">
             <h2
               id="price-settings-title"
-              className="text-base font-semibold text-slate-900"
+              className="truncate text-base font-semibold text-slate-900"
             >
               Harga Menu, HPP &amp; Rekening Pembayaran
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 truncate text-xs text-slate-500">
               {priceSheetData
                 ? `Terhubung langsung ke sheet "${priceSheetData.schema.sheetName}" di Google Sheets`
                 : 'Atur daftar harga menu, HPP, dan informasi rekening invoice'}
@@ -273,18 +299,18 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup pengaturan"
-            className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Sub-navigation Tabs */}
-        <div className="flex items-center gap-1 border-b border-slate-200 bg-slate-50 px-6 pt-2.5">
+        <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 px-4 pt-2.5 sm:px-6">
           <button
             type="button"
             onClick={() => setActiveTab('prices')}
-            className={`flex items-center gap-2 border-b-2 px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
               activeTab === 'prices'
                 ? 'border-slate-900 text-slate-900'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -296,7 +322,7 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('store')}
-            className={`flex items-center gap-2 border-b-2 px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
               activeTab === 'store'
                 ? 'border-slate-900 text-slate-900'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -311,7 +337,7 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
         {activeTab === 'prices' ? (
           <div className="flex flex-1 flex-col overflow-hidden">
             {hasSheetConnection && !canSync && onReconnectSheets && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-6 py-2.5 text-xs text-amber-900">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 sm:px-6">
                 <span>
                   Akses Google Sheets perlu diaktifkan ulang setelah refresh tab
                   untuk menyinkronkan &amp; menyimpan perubahan harga.
@@ -329,22 +355,22 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
               </div>
             )}
             {hasSheetConnection && priceSheetData ? (
-              <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              <div className="flex-1 overflow-y-auto space-y-4 p-4 sm:p-6">
                 {/* Toolbar */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                    <div className="relative w-full sm:w-52">
                       <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                       <input
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Cari nama item..."
-                        className="h-9 w-52 rounded-md border border-slate-300 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                        className="h-9 w-full rounded-md border border-slate-300 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                       />
                     </div>
 
-                    <div className="flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                    <div className="flex w-full flex-wrap rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs sm:w-auto">
                       {(
                         [
                           ['all', `Semua (${priceCounts.all})`],
@@ -356,7 +382,7 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                           key={key}
                           type="button"
                           onClick={() => setStatusFilter(key)}
-                          className={`rounded px-2.5 py-1 font-medium transition-colors whitespace-nowrap ${
+                          className={`flex-1 rounded px-2.5 py-1 font-medium transition-colors whitespace-nowrap sm:flex-initial ${
                             statusFilter === key
                               ? 'bg-white text-slate-900 shadow-xs'
                               : 'text-slate-600 hover:text-slate-900'
@@ -374,7 +400,7 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                       setShowAddForm((prev) => !prev);
                       setAddError(null);
                     }}
-                    className="flex h-9 items-center gap-1.5 rounded-md bg-emerald-700 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 whitespace-nowrap shrink-0"
+                    className="flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-emerald-700 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 whitespace-nowrap sm:w-auto"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     {showAddForm ? 'Tutup Form' : 'Tambah Item'}
@@ -751,15 +777,15 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
             ) : (
               <form
                 onSubmit={handleSubmitStoreSettings}
-                className="flex-1 overflow-y-auto p-6 space-y-4"
+                className="flex-1 overflow-y-auto space-y-4 p-4 sm:p-6"
               >
                 <div className="divide-y divide-slate-100 rounded-md border border-slate-200">
                   {allLocalItems.map((name) => (
                     <div
                       key={name}
-                      className="flex items-center justify-between gap-3 px-4 py-2.5"
+                      className="flex items-center justify-between gap-3 px-3 py-2.5 sm:px-4"
                     >
-                      <span className="text-xs font-medium text-slate-800">
+                      <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-800">
                         {name}
                       </span>
                       <input
@@ -774,7 +800,7 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                           }))
                         }
                         aria-label={`Harga default ${name}`}
-                        className="h-8 w-32 rounded border border-slate-300 px-2.5 text-right font-mono text-xs text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
+                        className="h-8 w-24 shrink-0 rounded border border-slate-300 px-2.5 text-right font-mono text-xs text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none sm:w-32"
                       />
                     </div>
                   ))}
@@ -798,7 +824,7 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
             )}
 
             {hasSheetConnection && priceSheetData && (
-              <div className="flex items-center justify-end border-t border-slate-200 bg-slate-50 px-6 py-3">
+              <div className="flex items-center justify-end border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-6">
                 <button
                   type="button"
                   onClick={onClose}
@@ -812,8 +838,27 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
         ) : (
           <form
             onSubmit={handleSubmitStoreSettings}
-            className="flex-1 overflow-y-auto p-6 space-y-5"
+            className="flex-1 overflow-y-auto space-y-5 p-4 sm:p-6"
           >
+            {hasSheetConnection ? (
+              <div className="rounded-md border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
+                Pengaturan Identitas Toko &amp; Rekening disinkronkan ke tab{' '}
+                <span className="font-mono font-semibold">pengaturan_toko</span>{' '}
+                di Google Sheets agar otomatis sama di semua perangkat.
+              </div>
+            ) : (
+              <div className="rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                Spreadsheet belum terhubung. Pengaturan saat ini hanya disimpan
+                lokal di perangkat ini.
+              </div>
+            )}
+
+            {saveSettingsError && (
+              <div className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                {saveSettingsError}
+              </div>
+            )}
+
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
@@ -827,12 +872,13 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                     id="store-name"
                     type="text"
                     value={settingsDraft.storeName}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setIsStoreDirty(true);
                       setSettingsDraft((s) => ({
                         ...s,
                         storeName: e.target.value,
-                      }))
-                    }
+                      }));
+                    }}
                     className="h-9 w-full rounded-md border border-slate-300 px-3 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
                   />
                 </div>
@@ -847,12 +893,13 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                     id="store-wa"
                     type="text"
                     value={settingsDraft.storeWhatsapp}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setIsStoreDirty(true);
                       setSettingsDraft((s) => ({
                         ...s,
                         storeWhatsapp: e.target.value,
-                      }))
-                    }
+                      }));
+                    }}
                     placeholder="08xx-xxxx-xxxx"
                     className="h-9 w-full rounded-md border border-slate-300 px-3 font-mono text-xs text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                   />
@@ -870,12 +917,13 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                   id="store-tagline"
                   type="text"
                   value={settingsDraft.storeTagline}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setIsStoreDirty(true);
                     setSettingsDraft((s) => ({
                       ...s,
                       storeTagline: e.target.value,
-                    }))
-                  }
+                    }));
+                  }}
                   className="h-9 w-full rounded-md border border-slate-300 px-3 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
               </div>
@@ -892,12 +940,13 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                   id="store-bank"
                   rows={3}
                   value={settingsDraft.bankInfo}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setIsStoreDirty(true);
                     setSettingsDraft((s) => ({
                       ...s,
                       bankInfo: e.target.value,
-                    }))
-                  }
+                    }));
+                  }}
                   placeholder="Transfer Bank Jago 103951912025 a.n. Rizka Ayu Prastiwi"
                   className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                 />
@@ -935,13 +984,14 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                     {settingsDraft.qrisImageDataUrl && (
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          setIsStoreDirty(true);
                           setSettingsDraft((s) => ({
                             ...s,
                             qrisImageDataUrl: '',
                             qrisPayload: '',
-                          }))
-                        }
+                          }));
+                        }}
                         className="inline-flex h-8 items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 text-xs font-medium text-red-600 hover:bg-red-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -986,12 +1036,13 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                   <input
                     type="checkbox"
                     checked={settingsDraft.preferStaticQris ?? true}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setIsStoreDirty(true);
                       setSettingsDraft((s) => ({
                         ...s,
                         preferStaticQris: e.target.checked,
-                      }))
-                    }
+                      }));
+                    }}
                     className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
                   />
                   <span>
@@ -1030,13 +1081,13 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
                           <p className="text-[11px] leading-relaxed text-slate-600">
                             {staticQrisUrl
                               ? 'Aset GitHub sudah aktif; foto lokal ini hanya dipakai untuk pratinjau di perangkat ini.'
-                              : 'Foto lokal dipakai di perangkat ini; pastikan public/sippinslowQRIS.jpeg sudah di-push ke GitHub agar tampil ke pelanggan.'}
+                              : 'Foto lokal tersimpan; pastikan public/sippinslowQRIS.jpeg sudah di-push ke GitHub agar tampil ke pelanggan.'}
                           </p>
                         </>
                       ) : (
                         <>
                           <div className="font-semibold text-amber-800">
-                            Foto QRIS tersimpan (mode gambar lokal)
+                            Foto QRIS tersimpan
                           </div>
                           <p className="text-[11px] leading-relaxed text-slate-600">
                             {staticQrisUrl
@@ -1061,19 +1112,25 @@ export const PriceSettingsModal: React.FC<PriceSettingsModalProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-4">
               <button
                 type="button"
                 onClick={onClose}
-                className="h-10 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                disabled={isSavingSettings}
+                className="h-10 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 Batal
               </button>
               <button
                 type="submit"
-                className="h-10 rounded-md bg-slate-900 px-5 text-sm font-medium text-white hover:bg-slate-800"
+                disabled={isSavingSettings}
+                className="h-10 rounded-md bg-slate-900 px-5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
               >
-                Simpan Pengaturan Toko
+                {isSavingSettings
+                  ? hasSheetConnection
+                    ? 'Menyimpan & Menyinkronkan...'
+                    : 'Menyimpan...'
+                  : 'Simpan Pengaturan Toko'}
               </button>
             </div>
           </form>
